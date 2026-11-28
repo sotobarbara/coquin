@@ -1,0 +1,15 @@
+{
+  "urlInicial": "https://conta.stone.com.br",
+
+  "botaoGerarNota": "gerar nota|emitir nota|emitir nf|gerar nf",
+  "botaoConfirmar": "^(emitir|confirmar|gerar|gerar nota|emitir nota)$",
+  "textoSucesso": "nota (fiscal )?(emitida|gerada)|emitida com sucesso|sucesso",
+  "textoErro": "erro|falha|não foi possível|rejeitad",
+  "botaoFechar": "^(fechar|ok|voltar|concluir|entendi)$",
+  "botaoProximaPagina": "próxima|proxima|carregar mais|ver mais",
+
+  "limiteDeNotas": 20,
+  "pausaEntreNotasSegundos": 3,
+  "esperaMaximaPorNotaSegundos": 60,
+  "pararNoPrimeiroErro": true
+}

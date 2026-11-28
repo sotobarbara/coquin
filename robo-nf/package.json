@@ -1,0 +1,14 @@
+{
+  "name": "coquin-robo-nf",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Robô que clica em 'gerar nota' venda por venda no site da Stone",
+  "scripts": {
+    "teste": "node robo.js --teste",
+    "emitir": "node robo.js",
+    "gravar": "playwright codegen --channel=chrome https://conta.stone.com.br"
+  },
+  "dependencies": {
+    "playwright": "^1.48.0"
+  }
+}
