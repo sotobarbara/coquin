@@ -47,7 +47,7 @@ const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 const centavos = (txt) => Math.round(Number(String(txt).replace(/[^\d,]/g, '').replace(',', '.')) * 100);
 const reais = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
 
-async function ate(fn, segundos, intervalo = 400) {
+async function ate(fn, segundos, intervalo = 250) {
   const fim = Date.now() + segundos * 1000;
   while (Date.now() < fim) {
     const r = await fn().catch(() => null);
@@ -180,18 +180,21 @@ async function carregarMais(page, linhasAntes) {
       if (b && await b.isEnabled().catch(() => false)) await b.click();
     },
   ];
-  for (const t of tentativas) {
-    await t().catch(() => {});
-    if (await mudou(8)) return true;
+  // Começa pelo jeito que funcionou da última vez (não perde 8 s por tentativa que não serve).
+  const ordem = [jeitoQueFunciona, ...tentativas.keys()].filter((v, i, a) => v != null && a.indexOf(v) === i);
+  for (const k of ordem) {
+    await tentativas[k]().catch(() => {});
+    if (await mudou(k === jeitoQueFunciona ? 10 : 6)) { jeitoQueFunciona = k; return true; }
   }
   return false;
 }
+let jeitoQueFunciona = null;
 
 let urlLista = '';
 async function voltarParaLista(page) {
   for (let i = 0; i < 6 && page.url() !== urlLista; i++) {
     await page.goBack({ timeout: 8000 }).catch(() => {});
-    await espera(800);
+    await espera(400);
     const sair = await botao(page, RE_SAIR);
     if (sair) { await sair.click().catch(() => {}); await espera(800); }
   }

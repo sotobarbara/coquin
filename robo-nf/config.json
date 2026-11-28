@@ -1,14 +1,18 @@
 {
   "urlInicial": "https://conta.stone.com.br",
-
   "produtos": [
-    { "nome": "Gelato 2 bolas", "preco": 30 },
-    { "nome": "Gelato 3 bolas", "preco": 35 }
+    {
+      "nome": "Gelato 2 bolas",
+      "preco": 30
+    },
+    {
+      "nome": "Gelato 3 bolas",
+      "preco": 35
+    }
   ],
-
   "vendasNoTeste": 3,
   "limiteDeNotas": 20,
-  "pausaEntreNotasSegundos": 2,
+  "pausaEntreNotasSegundos": 0.5,
   "esperaMaximaEmissaoSegundos": 90,
   "pararNoPrimeiroErro": true
 }
