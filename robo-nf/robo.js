@@ -95,6 +95,13 @@ const removerRegistro = (chave) => {
   fs.writeFileSync(tmp, JSON.stringify(registro, null, 1));
   fs.renameSync(tmp, arquivoRegistro);
 };
+// --repetir-erros: libera as vendas em que a Stone respondeu "não foi possível emitir", para tentar de novo.
+// É seguro: se a nota tiver saído, a Stone some com o botão "Emitir nota fiscal" e o robô marca JÁ TEM NOTA.
+if (args.includes('--repetir-erros')) {
+  const erros = Object.entries(registro).filter(([, v]) => v.resultado === 'erro');
+  for (const [k] of erros) removerRegistro(k);
+  console.log(`\n${erros.length} venda(s) com erro liberada(s) para tentar de novo.`);
+}
 // Reservas deste robô que ficaram de uma rodada interrompida (antes do clique em Emitir) são liberadas.
 for (const [k, v] of Object.entries(registro)) if (v.resultado === 'em-andamento' && v.robo === ROBO) removerRegistro(k);
 
