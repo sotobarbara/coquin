@@ -422,7 +422,7 @@ async function falha(page, nome, detalhe, produtos = '') {
 
   if (!process.env.ROBO_SEM_PAUSA) {
     await perguntar('1) Faça o login na Stone no navegador que abriu.\n' +
-      '2) Vá em Vendas > Vendas feitas e escolha UM DIA só no período (lista curta = robô rápido).\n' +
+      '2) Vá em Vendas > Vendas feitas e escolha o período (ex.: Este mês).\n' +
       '3) Volte aqui e aperte ENTER. ');
   }
   urlLista = page.url();
