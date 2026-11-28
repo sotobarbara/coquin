@@ -27,7 +27,8 @@ const LIMITE = argNum('--limite', MODO_TESTE ? cfg.vendasNoTeste : cfg.limiteDeN
 // Textos da tela da Stone
 const RE_ABRIR_NOTA = /^\s*emitir nota fiscal\s*$/i;
 const RE_JA_TEM_NOTA = /ver nota|visualizar nota|baixar nota|consultar nota|nota fiscal emitida|nota emitida|danfe/i;
-const RE_TELA_TIPO = /tipo de nota fiscal/i;
+const RE_DETALHE = /comprovante de pagamento|dados da venda|previsão de recebimento/i;
+const RE_TELA_TIPO =/tipo de nota fiscal/i;
 const RE_TELA_PRODUTOS = /quais produtos foram vendidos/i;
 const RE_VALOR_BATE = /valor bate com a venda/i;
 const RE_CONTINUAR = /^\s*(continuar|pular|avançar|próximo|proximo)\s*$/i;
@@ -253,10 +254,13 @@ async function processarVenda(page, linha) {
   const nome = linha.texto.slice(0, 90);
 
   // Detalhes da venda → "Emitir nota fiscal"
-  const abrir = await ate(() => acharClicavel(page, RE_ABRIR_NOTA), 12);
+  // Espera a página da venda carregar; se ela carregou e não tem o botão, a nota já foi emitida
+  // (a Stone some com o botão depois da emissão).
+  const carregou = await ate(async () => RE_DETALHE.test(await textoDaTela(page)), 15);
+  const abrir = carregou ? await ate(() => acharClicavel(page, RE_ABRIR_NOTA), 5) : null;
   if (!abrir) {
     const t = await textoDaTela(page);
-    if (RE_JA_TEM_NOTA.test(t)) { salvarRegistro(linha.chave, { resultado: 'ja-tinha-nota' }); registrar(nome, 'JÁ TEM NOTA'); await voltarParaLista(page); return 'jatem'; }
+    if (carregou || RE_JA_TEM_NOTA.test(t)) { salvarRegistro(linha.chave, { resultado: 'ja-tinha-nota' }); registrar(nome, 'JÁ TEM NOTA'); await voltarParaLista(page); return 'jatem'; }
     registrar(nome, 'PULADA', '', `não achei "Emitir nota fiscal" — print ${await print(page, 'sem-botao')}`);
     await voltarParaLista(page);
     return 'pulada';
