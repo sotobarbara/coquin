@@ -145,15 +145,46 @@ async function linhasDaLista(page) {
   }).catch(() => []);
 }
 
-async function carregarMais(page, qtdAntes) {
-  const mais = await botao(page, /carregar mais|ver mais|mostrar mais|próxima|proxima/i);
-  if (mais) await mais.click().catch(() => {});
-  await page.evaluate(() => {
-    const ult = document.querySelector('[data-robo-linha]:last-of-type') || [...document.querySelectorAll('[data-robo-linha]')].pop();
-    if (ult) ult.scrollIntoView({ block: 'end' });
-    window.scrollTo(0, document.body.scrollHeight);
-  }).catch(() => {});
-  return !!(await ate(async () => (await linhasDaLista(page)).length > qtdAntes, 6, 500));
+// A Stone carrega a lista aos poucos. Tenta de vários jeitos fazer aparecer mais vendas:
+// rolar a página e qualquer área rolável até o fim, rodinha do mouse, tecla End,
+// botão "carregar mais" ou "próxima página".
+async function carregarMais(page, linhasAntes) {
+  const assinatura = (ls) => `${ls.length}|${ls[0] ? ls[0].chave : ''}|${ls.length ? ls[ls.length - 1].chave : ''}`;
+  const antes = assinatura(linhasAntes);
+  const mudou = async (seg) => !!(await ate(async () => assinatura(await linhasDaLista(page)) !== antes, seg, 500));
+
+  const tentativas = [
+    async () => {
+      await page.evaluate(() => {
+        const linhas = [...document.querySelectorAll('[data-robo-linha]')];
+        const ult = linhas[linhas.length - 1];
+        if (ult) ult.scrollIntoView({ block: 'start' });
+        for (const el of [document.scrollingElement, ...document.querySelectorAll('*')]) {
+          if (!el) continue;
+          const st = getComputedStyle(el);
+          if (el === document.scrollingElement || (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 10)) el.scrollTop = el.scrollHeight;
+        }
+      });
+    },
+    async () => {
+      const ult = page.locator('[data-robo-linha]').last();
+      const box = await ult.boundingBox().catch(() => null);
+      if (box) await page.mouse.move(box.x + box.width / 2, Math.max(5, box.y));
+      for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 1500); await espera(150); }
+    },
+    async () => { await page.keyboard.press('End'); },
+    async () => {
+      const b = (await botao(page, /carregar mais|ver mais|mostrar mais|próxima|proxima|next|avançar/i))
+        || (await primeiroVisivel(page.locator('button[aria-label*="próxima" i], button[aria-label*="proxima" i], button[aria-label*="next" i], [aria-label*="próxima página" i]')))
+        || (await botao(page, /^\s*[›>»]\s*$/));
+      if (b && await b.isEnabled().catch(() => false)) await b.click();
+    },
+  ];
+  for (const t of tentativas) {
+    await t().catch(() => {});
+    if (await mudou(8)) return true;
+  }
+  return false;
 }
 
 let urlLista = '';
@@ -391,7 +422,7 @@ async function falha(page, nome, detalhe, produtos = '') {
 
   if (!process.env.ROBO_SEM_PAUSA) {
     await perguntar('1) Faça o login na Stone no navegador que abriu.\n' +
-      '2) Vá em Vendas > Vendas feitas e escolha o período (ex.: Hoje ou Ontem).\n' +
+      '2) Vá em Vendas > Vendas feitas e escolha UM DIA só no período (lista curta = robô rápido).\n' +
       '3) Volte aqui e aperte ENTER. ');
   }
   urlLista = page.url();
@@ -408,9 +439,15 @@ async function falha(page, nome, detalhe, produtos = '') {
     const linhas = await linhasDaLista(page);
     const alvo = linhas.find((l) => l.aprovada && !registro[l.chave] && !vistas.has(l.chave));
     if (!alvo) {
-      if (await carregarMais(page, linhas.length)) continue;
+      if (await carregarMais(page, linhas)) continue;
+      await print(page, 'fim-da-lista');
       console.log('\nNão há mais vendas para emitir nesta lista.');
-      break;
+      if (process.env.ROBO_SEM_PAUSA) break;
+      const r = await perguntar('\n>>> Troque o período no navegador (ex.: o dia anterior), espere a lista carregar e aperte ENTER.\n>>> Para terminar, digite "sair" e ENTER. ');
+      if (/^\s*sair/i.test(r)) break;
+      urlLista = page.url();
+      await ate(async () => (await linhasDaLista(page)).length > 0, 20);
+      continue;
     }
     vistas.add(alvo.chave);
     await page.locator(`[data-robo-linha="${alvo.i}"]`).first().click();
