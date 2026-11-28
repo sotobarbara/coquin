@@ -1,25 +1,14 @@
 {
   "urlInicial": "https://conta.stone.com.br",
+
   "produtos": [
-    {
-      "preco": 30,
-      "textoNaTela": "TROQUE: nome do produto de R$ 30 como aparece na Stone"
-    },
-    {
-      "preco": 35,
-      "textoNaTela": "TROQUE: nome do produto de R$ 35 como aparece na Stone"
-    }
+    { "nome": "Gelato 2 bolas", "preco": 30 },
+    { "nome": "Gelato 3 bolas", "preco": 35 }
   ],
-  "campoQuantidade": "quantidade|qtd",
-  "esperaMaximaProdutoSegundos": 15,
-  "botaoGerarNota": "gerar nota|emitir nota|emitir nf|gerar nf",
-  "botaoConfirmar": "^(emitir|confirmar|gerar|gerar nota|emitir nota)$",
-  "textoSucesso": "nota (fiscal )?(emitida|gerada)|emitida com sucesso|sucesso",
-  "textoErro": "erro|falha|não foi possível|rejeitad",
-  "botaoFechar": "^(fechar|ok|voltar|concluir|entendi)$",
-  "botaoProximaPagina": "próxima|proxima|carregar mais|ver mais",
+
+  "vendasNoTeste": 3,
   "limiteDeNotas": 20,
-  "pausaEntreNotasSegundos": 3,
-  "esperaMaximaPorNotaSegundos": 60,
+  "pausaEntreNotasSegundos": 2,
+  "esperaMaximaEmissaoSegundos": 90,
   "pararNoPrimeiroErro": true
 }

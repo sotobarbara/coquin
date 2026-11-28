@@ -1,12 +1,17 @@
-// Robô de notas fiscais da Coquin — clica em "gerar nota" venda por venda no site da Stone.
+// Robô de notas fiscais da Coquin — site da Stone (conta.stone.com.br).
+//
+// Caminho que ele faz em cada venda (igual você faz à mão):
+//   Vendas > Vendas feitas > clica na venda > "Emitir nota fiscal" > NFC-e > Continuar
+//   > marca o(s) produto(s) certo(s) pelo valor > confere "Valor bate com a venda" > Continuar
+//   > Dados do consumidor (Continuar) > Revisão (Emitir) > espera a confirmação.
 //
 // Uso:
-//   node robo.js --teste     só mostra (e destaca na tela) as vendas que receberiam nota. Não emite nada.
-//   node robo.js             emite de verdade, até o "limiteDeNotas" do config.json.
-//   node robo.js --limite 5  emite no máximo 5 nesta rodada.
+//   node robo.js --teste      vai até a tela de PRODUTOS em algumas vendas, marca os produtos e volta.
+//                             NUNCA emite. Serve para conferir se ele escolhe certo.
+//   node robo.js              emite de verdade (até "limiteDeNotas" do config.json).
+//   node robo.js --limite 1   emite no máximo 1 nesta rodada.
 //
-// O login é sempre feito por você, no navegador que o robô abre. O robô não guarda senha;
-// o navegador guarda a sessão na pasta perfil-navegador/ (apague a pasta para sair da conta).
+// O login é sempre feito por você no navegador que o robô abre. O robô não guarda senha.
 
 const fs = require('fs');
 const path = require('path');
@@ -16,261 +21,369 @@ const { chromium } = require('playwright');
 const args = process.argv.slice(2);
 const MODO_TESTE = args.includes('--teste');
 const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, process.env.ROBO_CONFIG || 'config.json'), 'utf8'));
-const iLimite = args.indexOf('--limite');
-const LIMITE = iLimite >= 0 ? Number(args[iLimite + 1]) : cfg.limiteDeNotas;
+const argNum = (nome, padrao) => { const i = args.indexOf(nome); return i >= 0 ? Number(args[i + 1]) : padrao; };
+const LIMITE = argNum('--limite', MODO_TESTE ? cfg.vendasNoTeste : cfg.limiteDeNotas);
 
-const re = (s) => new RegExp(s, 'i');
-const RE_GERAR = re(cfg.botaoGerarNota);
-const RE_CONFIRMAR = re(cfg.botaoConfirmar);
-const RE_SUCESSO = re(cfg.textoSucesso);
-const RE_ERRO = re(cfg.textoErro);
-const RE_FECHAR = re(cfg.botaoFechar);
-const RE_PROXIMA = cfg.botaoProximaPagina ? re(cfg.botaoProximaPagina) : null;
+// Textos da tela da Stone
+const RE_ABRIR_NOTA = /^\s*emitir nota fiscal\s*$/i;
+const RE_JA_TEM_NOTA = /ver nota|visualizar nota|baixar nota|consultar nota|nota fiscal emitida|nota emitida|danfe/i;
+const RE_TELA_TIPO = /tipo de nota fiscal/i;
+const RE_TELA_PRODUTOS = /quais produtos foram vendidos/i;
+const RE_VALOR_BATE = /valor bate com a venda/i;
+const RE_CONTINUAR = /^\s*(continuar|pular|avançar|próximo|proximo)\s*$/i;
+const RE_EMITIR_FINAL = /^\s*(emitir|emitir nota|emitir nota fiscal|emitir nfc-e|confirmar|confirmar emissão|finalizar|finalizar emissão)\s*$/i;
+const RE_SUCESSO = /nota (fiscal )?(emitida|autorizada|gerada)|emitida com sucesso|autorizada com sucesso|sucesso/i;
+const RE_ERRO = /erro|falha|não foi possível|nao foi possivel|rejeitad|recusad/i;
+const RE_SAIR = /^\s*(sair|descartar|sim, sair|sair sem emitir|confirmar saída)\s*$/i;
 
-const PRODUTOS = cfg.produtos.map((p) => ({ preco: Number(p.preco), texto: p.textoNaTela, rx: re(p.textoNaTela) }));
-const RE_QTD = re(cfg.campoQuantidade || 'quantidade|qtd');
-
-// Lê os valores "R$ xx,xx" da linha da venda e decide produto + quantidade.
-// Ex.: 35 → 1× produto de 35; 70 → 2× de 35; 60 → 2× de 30.
-// Valor que não fecha com um produto só (ex.: 65 = 30 + 35) ou que fecha com os dois (ex.: 210)
-// é PULADO e vai para o relatório para conferir à mão — o robô nunca chuta.
-function planejar(textoVenda) {
-  const valores = [...textoVenda.matchAll(/R\$\s*([\d.]+,\d{2})/g)]
-    .map((m) => Number(m[1].replace(/\./g, '').replace(',', '.')));
-  if (!valores.length) return { erro: 'não achei o valor (R$) na linha da venda' };
-  for (const valor of valores) {
-    const opcoes = PRODUTOS.filter((p) => Math.abs(valor / p.preco - Math.round(valor / p.preco)) < 1e-6 && valor > 0);
-    if (opcoes.length === 1) return { valor, produto: opcoes[0], qtd: Math.round(valor / opcoes[0].preco) };
-    if (opcoes.length > 1) return { erro: `R$ ${valor} pode ser de mais de um produto — conferir à mão` };
-  }
-  return { erro: `valor ${valores.map((v) => 'R$ ' + v).join(' / ')} não fecha com um produto só — conferir à mão` };
-}
-
-const pasta = path.join(__dirname, 'relatorios');
-fs.mkdirSync(pasta, { recursive: true });
-const carimbo = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-const arquivoRelatorio = path.join(pasta, `notas-${carimbo}${MODO_TESTE ? '-teste' : ''}.csv`);
-fs.writeFileSync(arquivoRelatorio, '﻿horario;venda;resultado;detalhe\n');
-const registrar = (venda, resultado, detalhe = '') => {
-  const limpa = (t) => String(t).replace(/[;\n\r]+/g, ' ').trim();
-  fs.appendFileSync(arquivoRelatorio, `${new Date().toLocaleString('pt-BR')};${limpa(venda)};${resultado};${limpa(detalhe)}\n`);
-  console.log(`  ${resultado.padEnd(10)} ${venda}${detalhe ? ' — ' + detalhe : ''}`);
-};
-
+// ---------- utilidades ----------
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const perguntar = (texto) => new Promise((ok) => {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   rl.question(texto, (r) => { rl.close(); ok(r); });
 });
-const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const centavos = (txt) => Math.round(Number(String(txt).replace(/[^\d,]/g, '').replace(',', '.')) * 100);
+const reais = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',');
 
-// Acha, na página e em iframes, os botões visíveis de "gerar nota" e o texto da linha da venda de cada um.
-async function acharBotoesGerar(page) {
-  const achados = [];
-  for (const frame of page.frames()) {
-    const itens = await frame.evaluate((fonte) => {
-      const rx = new RegExp(fonte, 'i');
-      const visivel = (el) => {
-        const r = el.getBoundingClientRect();
-        const s = getComputedStyle(el);
-        return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
-      };
-      const candidatos = [...document.querySelectorAll('button, a, [role=button], [role=menuitem]')]
-        .filter((el) => visivel(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true'
-          && rx.test((el.innerText || el.getAttribute('aria-label') || '').trim()));
-      return candidatos.map((el, i) => {
-        // A "linha" da venda: o ancestral mais próximo que tenha mais texto que o botão.
-        let linha = el.closest('tr, li, [role=row], article');
-        if (!linha) {
-          linha = el;
-          for (let n = 0; n < 6 && linha.parentElement; n++) {
-            linha = linha.parentElement;
-            if ((linha.innerText || '').length > (el.innerText || '').length + 15) break;
-          }
-        }
-        el.setAttribute('data-robo-nf', String(i));
-        return { indice: i, venda: (linha.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 160) };
-      });
-    }, RE_GERAR.source).catch(() => []);
-    for (const it of itens) achados.push({ ...it, frame });
-  }
-  return achados;
-}
-
-async function botaoVisivel(page, rx) {
-  for (const frame of page.frames()) {
-    const loc = frame.getByRole('button', { name: rx });
-    const n = await loc.count().catch(() => 0);
-    for (let i = n - 1; i >= 0; i--) {
-      if (await loc.nth(i).isVisible().catch(() => false)) return loc.nth(i);
-    }
+async function ate(fn, segundos, intervalo = 400) {
+  const fim = Date.now() + segundos * 1000;
+  while (Date.now() < fim) {
+    const r = await fn().catch(() => null);
+    if (r) return r;
+    await espera(intervalo);
   }
   return null;
 }
-
-async function textoNaTela(page) {
-  const partes = [];
-  for (const frame of page.frames()) partes.push(await frame.evaluate(() => document.body?.innerText || '').catch(() => ''));
-  return partes.join('\n');
+async function primeiroVisivel(loc) {
+  const n = await loc.count().catch(() => 0);
+  for (let i = 0; i < n; i++) if (await loc.nth(i).isVisible().catch(() => false)) return loc.nth(i);
+  return null;
 }
-
-// Clica no produto certo na tela (lista, botão, opção ou <select>). Devolve true se conseguiu.
-async function escolherProduto(page, produto) {
-  for (const frame of page.frames()) {
-    // <select> nativo
-    const selects = frame.locator('select');
-    for (let i = 0; i < await selects.count().catch(() => 0); i++) {
-      const sel = selects.nth(i);
-      if (!(await sel.isVisible().catch(() => false))) continue;
-      const rotulos = await sel.locator('option').allInnerTexts().catch(() => []);
-      const alvo = rotulos.find((t) => produto.rx.test(t));
-      if (alvo) { await sel.selectOption({ label: alvo }); return true; }
-    }
-    // Qualquer elemento clicável/visível cujo texto bata — pega o menor (o mais específico).
-    const marcou = await frame.evaluate((fonte) => {
-      const rx = new RegExp(fonte, 'i');
-      const els = [...document.querySelectorAll('[role=option], [role=radio], [role=menuitem], option, label, button, li, a, div, span, p, td')]
-        .filter((el) => {
-          const r = el.getBoundingClientRect();
-          const t = (el.innerText || '').trim();
-          return r.width > 0 && r.height > 0 && t.length < 120 && rx.test(t);
-        })
-        .sort((a, b) => a.innerText.length - b.innerText.length);
-      if (!els.length) return false;
-      document.querySelectorAll('[data-robo-produto]').forEach((e) => e.removeAttribute('data-robo-produto'));
-      els[0].setAttribute('data-robo-produto', '1');
-      return true;
-    }, produto.rx.source).catch(() => false);
-    if (marcou) { await frame.locator('[data-robo-produto]').first().click(); return true; }
+async function botao(page, rx) {
+  const b = await primeiroVisivel(page.getByRole('button', { name: rx }));
+  return b && (await b.isEnabled().catch(() => false)) ? b : null;
+}
+async function acharClicavel(page, rx) {
+  for (const role of ['button', 'link', 'menuitem']) {
+    const l = await primeiroVisivel(page.getByRole(role, { name: rx }));
+    if (l) return l;
   }
-  return false;
+  return primeiroVisivel(page.getByText(rx));
+}
+const textoDaTela = (page) => page.evaluate(() => document.body.innerText || '').catch(() => '');
+
+// ---------- registro (evita nota duplicada entre rodadas) ----------
+const arquivoRegistro = path.join(__dirname, 'registro-notas.json');
+const registro = fs.existsSync(arquivoRegistro) ? JSON.parse(fs.readFileSync(arquivoRegistro, 'utf8')) : {};
+const salvarRegistro = (chave, dados) => {
+  registro[chave] = { ...dados, quando: new Date().toLocaleString('pt-BR') };
+  fs.writeFileSync(arquivoRegistro, JSON.stringify(registro, null, 2));
+};
+
+// ---------- relatório ----------
+const pasta = path.join(__dirname, 'relatorios');
+fs.mkdirSync(pasta, { recursive: true });
+const carimbo = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+const arquivoRelatorio = path.join(pasta, `notas-${carimbo}${MODO_TESTE ? '-teste' : ''}.csv`);
+fs.writeFileSync(arquivoRelatorio, '﻿horario;venda;resultado;produtos;detalhe\n');
+const registrar = (venda, resultado, produtos = '', detalhe = '') => {
+  const limpa = (t) => String(t).replace(/[;\n\r]+/g, ' ').trim();
+  fs.appendFileSync(arquivoRelatorio, [new Date().toLocaleString('pt-BR'), venda, resultado, produtos, detalhe].map(limpa).join(';') + '\n');
+  console.log(`  ${resultado.padEnd(11)} ${venda}${produtos ? '  →  ' + produtos : ''}${detalhe ? '  (' + detalhe + ')' : ''}`);
+};
+let nPrint = 0;
+const print = async (page, nome) => {
+  const arq = path.join(pasta, `${nome}-${carimbo}-${++nPrint}.png`);
+  await page.screenshot({ path: arq, fullPage: true }).catch(() => {});
+  return path.basename(arq);
+};
+
+// ---------- cálculo: valor da venda → produtos ----------
+// Acha a ÚNICA combinação dos produtos do config que dá o valor exato.
+// 30 → 1× 2 bolas | 35 → 1× 3 bolas | 65 → 1× 2 bolas + 1× 3 bolas | 70 → 2× 3 bolas.
+// Se não existir combinação, ou existir mais de uma (ex.: 210 = 7×30 ou 6×35), a venda é pulada.
+const PRODUTOS = cfg.produtos.map((p) => ({ nome: p.nome, cent: Math.round(Number(p.preco) * 100) }));
+function planejar(valorCent) {
+  const sols = [];
+  const rec = (i, resto, qtds) => {
+    if (sols.length > 1) return;
+    if (i === PRODUTOS.length) { if (resto === 0) sols.push([...qtds]); return; }
+    for (let q = 0; q * PRODUTOS[i].cent <= resto && q <= 60; q++) { qtds.push(q); rec(i + 1, resto - q * PRODUTOS[i].cent, qtds); qtds.pop(); }
+  };
+  rec(0, valorCent, []);
+  if (sols.length === 0) return { erro: `${reais(valorCent)} não fecha com os produtos — fazer à mão` };
+  if (sols.length > 1) return { erro: `${reais(valorCent)} pode ser mais de uma combinação — fazer à mão` };
+  const itens = PRODUTOS.map((p, i) => ({ ...p, qtd: sols[0][i] })).filter((p) => p.qtd > 0);
+  return { itens, texto: itens.map((p) => `${p.qtd}× ${p.nome}`).join(' + ') };
 }
 
-async function preencherQuantidade(page, qtd) {
-  for (const frame of page.frames()) {
-    for (const loc of [frame.getByLabel(RE_QTD), frame.getByPlaceholder(RE_QTD), frame.getByRole('spinbutton')]) {
-      const n = await loc.count().catch(() => 0);
-      for (let i = 0; i < n; i++) {
-        if (await loc.nth(i).isVisible().catch(() => false)) { await loc.nth(i).fill(String(qtd)); return true; }
+// ---------- tela: lista de vendas ----------
+// Cada linha da tabela tem exatamente 1 horário (22:46) e 1 valor (R$ 30,00).
+async function linhasDaLista(page) {
+  return page.evaluate(() => {
+    const reHora = /\b\d{1,2}:\d{2}\b/g, reRS = /R\$\s*[\d.]+,\d{2}/g;
+    const unica = (el) => {
+      const t = el.innerText || '';
+      return (t.match(reHora) || []).length === 1 && (t.match(reRS) || []).length === 1;
+    };
+    const els = [...document.querySelectorAll('body *')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.height > 0 && unica(el) && !(el.parentElement && unica(el.parentElement));
+    });
+    document.querySelectorAll('[data-robo-linha]').forEach((e) => e.removeAttribute('data-robo-linha'));
+    const cont = {};
+    return els.map((el, i) => {
+      el.setAttribute('data-robo-linha', String(i));
+      const texto = el.innerText.replace(/\s+/g, ' ').trim();
+      const a = el.closest('a[href]') || el.querySelector('a[href]');
+      const base = a ? a.getAttribute('href') : texto;
+      cont[base] = (cont[base] || 0) + 1;
+      return { i, texto, chave: a ? base : `${base} #${cont[base]}`, aprovada: /aprovad/i.test(texto), valor: (texto.match(reRS) || [''])[0] };
+    });
+  }).catch(() => []);
+}
+
+async function carregarMais(page, qtdAntes) {
+  const mais = await botao(page, /carregar mais|ver mais|mostrar mais|próxima|proxima/i);
+  if (mais) await mais.click().catch(() => {});
+  await page.evaluate(() => {
+    const ult = document.querySelector('[data-robo-linha]:last-of-type') || [...document.querySelectorAll('[data-robo-linha]')].pop();
+    if (ult) ult.scrollIntoView({ block: 'end' });
+    window.scrollTo(0, document.body.scrollHeight);
+  }).catch(() => {});
+  return !!(await ate(async () => (await linhasDaLista(page)).length > qtdAntes, 6, 500));
+}
+
+let urlLista = '';
+async function voltarParaLista(page) {
+  for (let i = 0; i < 6 && page.url() !== urlLista; i++) {
+    await page.goBack({ timeout: 8000 }).catch(() => {});
+    await espera(800);
+    const sair = await botao(page, RE_SAIR);
+    if (sair) { await sair.click().catch(() => {}); await espera(800); }
+  }
+  if (page.url() !== urlLista) await page.goto(urlLista).catch(() => {});
+  await ate(async () => (await linhasDaLista(page)).length > 0, 20);
+}
+
+// ---------- tela: produtos ----------
+async function lerProdutos(page) {
+  return page.evaluate(() => {
+    const reRS = /R\$\s*[\d.]+,\d{2}/;
+    ['data-robo-chk', 'data-robo-mais', 'data-robo-menos', 'data-robo-qtd'].forEach((a) =>
+      document.querySelectorAll(`[${a}]`).forEach((e) => e.removeAttribute(a)));
+    const seletor = document.querySelector('[role=checkbox]') ? '[role=checkbox]' : 'input[type=checkbox]';
+    const out = [];
+    [...document.querySelectorAll(seletor)].forEach((cb, i) => {
+      let row = cb.parentElement;
+      for (let n = 0; n < 8 && row && !reRS.test(row.innerText || ''); n++) row = row.parentElement;
+      if (!row || row.querySelectorAll(seletor).length !== 1) return;
+      const folhas = [...row.querySelectorAll('*')].filter((e) => {
+        const t = (e.innerText || '').trim();
+        return e.children.length === 0 && t && !reRS.test(t) && !/^[\d\s+−\-–]+$/.test(t);
+      });
+      const nome = folhas.length ? folhas[0].innerText.trim() : '';
+      const preco = ((row.innerText || '').match(reRS) || [''])[0];
+      const marcado = cb.checked === true || cb.getAttribute('aria-checked') === 'true' || cb.getAttribute('data-state') === 'checked';
+      let alvo = cb;
+      const r = cb.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) alvo = cb.closest('label') || cb.parentElement;
+      alvo.setAttribute('data-robo-chk', String(i));
+
+      let qtd = null, temInput = false;
+      let qEl = row.querySelector('input[type=number], input[inputmode=numeric]');
+      if (qEl) { qtd = Number(qEl.value); temInput = true; qEl.setAttribute('data-robo-qtd', String(i)); }
+      else {
+        qEl = [...row.querySelectorAll('*')].find((e) => e.children.length === 0 && /^\d+$/.test((e.innerText || '').trim()));
+        if (qEl) qtd = Number(qEl.innerText.trim());
+      }
+      const botoes = [...row.querySelectorAll('button, [role=button]')];
+      const txt = (b) => `${b.innerText || ''} ${b.getAttribute('aria-label') || ''} ${b.getAttribute('title') || ''}`.trim().toLowerCase();
+      let mais = botoes.find((b) => /^\+$|mais|aument|adicion|increment|plus/.test(txt(b)));
+      let menos = botoes.find((b) => /^[−\-–]$|menos|diminu|remov|decrement|minus/.test(txt(b)));
+      if (qEl && (!mais || !menos) && qEl.parentElement) {
+        const irmaos = [...qEl.parentElement.children];
+        const k = irmaos.indexOf(qEl);
+        const comoBotao = (e) => e && (e.matches('button,[role=button]') ? e : e.querySelector('button,[role=button]'));
+        menos = menos || comoBotao(irmaos.slice(0, k).reverse().find(comoBotao));
+        mais = mais || comoBotao(irmaos.slice(k + 1).find(comoBotao));
+      }
+      if (mais) mais.setAttribute('data-robo-mais', String(i));
+      if (menos) menos.setAttribute('data-robo-menos', String(i));
+      out.push({ i, nome, preco, marcado, qtd, temInput, temMais: !!mais, temMenos: !!menos });
+    });
+    return out;
+  }).catch(() => []);
+}
+
+const mesmoNome = (a, b) => norm(a) === norm(b);
+
+async function ajustarProdutos(page, itens) {
+  for (let passo = 0; passo < 60; passo++) {
+    const lista = await lerProdutos(page);
+    if (!lista.length) return { erro: 'não achei a lista de produtos na tela' };
+    for (const it of itens) {
+      const l = lista.find((x) => mesmoNome(x.nome, it.nome));
+      if (!l) return { erro: `o produto "${it.nome}" não aparece na tela` };
+      if (l.preco && centavos(l.preco) !== it.cent) return { erro: `preço de "${it.nome}" na Stone é ${l.preco}, no config.json é ${reais(it.cent)}` };
+    }
+    let acao = null;
+    for (const l of lista) {
+      const quer = (itens.find((x) => mesmoNome(x.nome, l.nome)) || { qtd: 0 }).qtd;
+      if ((quer === 0 && l.marcado) || (quer > 0 && !l.marcado)) { acao = { tipo: 'chk', i: l.i }; break; }
+      if (quer > 0 && l.qtd !== quer) {
+        if (l.qtd == null) return { erro: `não consegui ler a quantidade de "${l.nome}"` };
+        if (l.temInput) { acao = { tipo: 'qtd', i: l.i, valor: quer }; break; }
+        const tipo = l.qtd < quer ? 'mais' : 'menos';
+        if (!(tipo === 'mais' ? l.temMais : l.temMenos)) return { erro: `não achei o botão ${tipo === 'mais' ? '+' : '−'} de "${l.nome}"` };
+        acao = { tipo, i: l.i }; break;
       }
     }
+    if (!acao) return { ok: true };
+    const alvo = page.locator(`[data-robo-${acao.tipo}="${acao.i}"]`).first();
+    if (acao.tipo === 'qtd') await alvo.fill(String(acao.valor)); else await alvo.click();
+    await espera(350);
   }
-  return false;
+  return { erro: 'não consegui acertar os produtos' };
 }
 
-// Depois de clicar em "gerar nota": escolhe o produto (e quantidade), confirma e espera sucesso/erro.
-// Nunca confirma sem antes ter escolhido o produto certo.
-async function concluirEmissao(page, textoAntes, plano) {
-  const fimProduto = Date.now() + (cfg.esperaMaximaProdutoSegundos || 15) * 1000;
-  let escolheu = false;
-  while (!escolheu) {
-    if (Date.now() > fimProduto) return { ok: false, detalhe: `não achei o produto "${plano.produto.texto}" na tela — nada foi confirmado` };
-    await espera(700);
-    escolheu = await escolherProduto(page, plano.produto);
+// ---------- uma venda ----------
+async function processarVenda(page, linha) {
+  const nome = linha.texto.slice(0, 90);
+
+  // Detalhes da venda → "Emitir nota fiscal"
+  const abrir = await ate(() => acharClicavel(page, RE_ABRIR_NOTA), 12);
+  if (!abrir) {
+    const t = await textoDaTela(page);
+    if (RE_JA_TEM_NOTA.test(t)) { salvarRegistro(linha.chave, { resultado: 'ja-tinha-nota' }); registrar(nome, 'JÁ TEM NOTA'); await voltarParaLista(page); return 'jatem'; }
+    registrar(nome, 'PULADA', '', `não achei "Emitir nota fiscal" — print ${await print(page, 'sem-botao')}`);
+    await voltarParaLista(page);
+    return 'pulada';
   }
-  await espera(500);
-  if (plano.qtd > 1 && !(await preencherQuantidade(page, plano.qtd))) {
-    return { ok: false, detalhe: `precisava de quantidade ${plano.qtd} e não achei o campo — nada foi confirmado` };
+  await abrir.click();
+
+  // 1. Tipo de nota: NFC-e
+  if (!(await ate(async () => RE_TELA_TIPO.test(await textoDaTela(page)) || RE_TELA_PRODUTOS.test(await textoDaTela(page)), 15))) {
+    return falha(page, nome, 'a tela "Tipo de nota fiscal" não abriu');
+  }
+  if (RE_TELA_TIPO.test(await textoDaTela(page))) {
+    const nfce = await primeiroVisivel(page.getByRole('radio', { name: /^nfc-e$/i }));
+    if (nfce) await nfce.check({ force: true }).catch(() => {});
+    else { const l = await primeiroVisivel(page.getByText(/^\s*nfc-e\s*$/i)); if (l) await l.click(); }
+    const cont = await ate(() => botao(page, /^\s*continuar\s*$/i), 10);
+    if (!cont) return falha(page, nome, 'não achei "Continuar" no tipo de nota');
+    await cont.click();
   }
 
-  const fim = Date.now() + cfg.esperaMaximaPorNotaSegundos * 1000;
-  let confirmou = false;
+  // 2. Produtos
+  if (!(await ate(async () => RE_TELA_PRODUTOS.test(await textoDaTela(page)), 15))) return falha(page, nome, 'a tela de produtos não abriu');
+  await espera(800);
+  const m = (await textoDaTela(page)).match(/valor da venda\s*R\$\s*([\d.]+,\d{2})/i);
+  const valor = m ? centavos(m[1]) : centavos(linha.valor);
+  const plano = planejar(valor);
+  if (plano.erro) { registrar(nome, 'PULADA', '', plano.erro); await voltarParaLista(page); return 'pulada'; }
+
+  const aj = await ajustarProdutos(page, plano.itens);
+  if (aj.erro) return falha(page, nome, aj.erro, plano.texto);
+  if (!(await ate(async () => RE_VALOR_BATE.test(await textoDaTela(page)), 6))) {
+    return falha(page, nome, 'a Stone não mostrou "Valor bate com a venda"', plano.texto);
+  }
+
+  if (MODO_TESTE) {
+    registrar(nome, 'OK (teste)', plano.texto, `print ${await print(page, 'teste-produtos')}`);
+    await voltarParaLista(page);
+    return 'teste';
+  }
+
+  // 3 e 4. Continuar até a revisão e emitir. A partir do clique final a venda vai pro registro
+  // (mesmo se der erro), para o robô nunca tentar de novo sozinho e duplicar.
+  const antes = new Set((await textoDaTela(page)).split('\n').map((l) => l.trim()));
+  let emitiu = false;
+  for (let etapa = 0; etapa < 4 && !emitiu; etapa++) {
+    const prox = await ate(async () => (await botao(page, RE_EMITIR_FINAL)) || (await botao(page, RE_CONTINUAR)), 15);
+    if (!prox) return falha(page, nome, 'travou antes de emitir (nenhum botão para seguir)', plano.texto);
+    const rotulo = (await prox.innerText().catch(() => '')).trim();
+    if (RE_EMITIR_FINAL.test(rotulo)) emitiu = true;
+    const telaAntes = await textoDaTela(page);
+    await prox.click();
+    if (!emitiu) await ate(async () => (await textoDaTela(page)) !== telaAntes, 10);
+  }
+  if (!emitiu) return falha(page, nome, 'não achei o botão de emitir na revisão', plano.texto);
+  salvarRegistro(linha.chave, { resultado: 'clicou-emitir', produtos: plano.texto });
+
+  const fim = Date.now() + cfg.esperaMaximaEmissaoSegundos * 1000;
   while (Date.now() < fim) {
-    await espera(700);
-    if (!confirmou) {
-      const conf = await botaoVisivel(page, RE_CONFIRMAR);
-      if (conf) { await conf.click(); confirmou = true; continue; }
+    await espera(800);
+    const novas = (await textoDaTela(page)).split('\n').map((l) => l.trim()).filter((l) => l && !antes.has(l));
+    const erro = novas.find((l) => RE_ERRO.test(l));
+    if (erro) { salvarRegistro(linha.chave, { resultado: 'erro', produtos: plano.texto, detalhe: erro }); return falha(page, nome, erro, plano.texto); }
+    const ok = novas.find((l) => RE_SUCESSO.test(l));
+    if (ok) {
+      salvarRegistro(linha.chave, { resultado: 'emitida', produtos: plano.texto });
+      registrar(nome, 'EMITIDA', plano.texto, ok);
+      await voltarParaLista(page);
+      return 'emitida';
     }
-    // Só conta mensagens que apareceram depois do clique.
-    const novo = (await textoNaTela(page)).split('\n').filter((l) => l.trim() && !textoAntes.has(l.trim()));
-    const erro = novo.find((l) => RE_ERRO.test(l));
-    if (erro) return { ok: false, detalhe: erro.trim().slice(0, 200) };
-    const ok = novo.find((l) => RE_SUCESSO.test(l));
-    if (ok) return { ok: true, detalhe: ok.trim().slice(0, 200) };
   }
-  return { ok: false, detalhe: 'sem confirmação de sucesso dentro do tempo — confira no site' };
+  salvarRegistro(linha.chave, { resultado: 'incerto', produtos: plano.texto });
+  return falha(page, nome, 'cliquei em emitir mas não vi confirmação — confira em Notas Fiscais', plano.texto);
 }
 
-async function fecharAvisos(page) {
-  for (let i = 0; i < 3; i++) {
-    const b = await botaoVisivel(page, RE_FECHAR);
-    if (!b) return;
-    await b.click().catch(() => {});
-    await espera(500);
-  }
+async function falha(page, nome, detalhe, produtos = '') {
+  registrar(nome, 'ERRO', produtos, `${detalhe} — print ${await print(page, 'erro')}`);
+  await voltarParaLista(page);
+  return 'erro';
 }
 
+// ---------- principal ----------
 (async () => {
-  console.log(`\n=== Robô de notas Coquin — ${MODO_TESTE ? 'MODO TESTE (não emite nada)' : `EMISSÃO REAL (até ${LIMITE} notas)`} ===\n`);
+  console.log(`\n=== Robô de notas Coquin — ${MODO_TESTE ? `TESTE em ${LIMITE} venda(s) (não emite nada)` : `EMISSÃO REAL (até ${LIMITE} notas)`} ===`);
+  console.log(`Produtos: ${PRODUTOS.map((p) => `${p.nome} = ${reais(p.cent)}`).join(' | ')}\n`);
 
-  if (!MODO_TESTE && PRODUTOS.some((p) => /^TROQUE/i.test(p.texto))) {
-    console.log('Antes de emitir, coloque no config.json (em "produtos") o nome de cada produto como aparece na Stone.');
-    process.exit(1);
-  }
-
+  const perfil = path.join(__dirname, 'perfil-navegador');
   const opcoes = { headless: !!process.env.HEADLESS, viewport: null };
   let ctx;
-  try {
-    ctx = await chromium.launchPersistentContext(path.join(__dirname, 'perfil-navegador'), { ...opcoes, channel: 'chrome' });
-  } catch {
-    ctx = await chromium.launchPersistentContext(path.join(__dirname, 'perfil-navegador'), opcoes);
-  }
+  try { ctx = await chromium.launchPersistentContext(perfil, { ...opcoes, channel: 'chrome' }); }
+  catch { ctx = await chromium.launchPersistentContext(perfil, opcoes); }
   const page = ctx.pages()[0] || await ctx.newPage();
+  page.on('dialog', (d) => d.accept().catch(() => {}));
   await page.goto(process.env.ROBO_URL || cfg.urlInicial).catch(() => {});
 
   if (!process.env.ROBO_SEM_PAUSA) {
-    await perguntar('1) Faça o login na Stone no navegador que abriu.\n2) Vá até a tela com a lista de vendas (com os botões de gerar nota).\n3) Volte aqui e aperte ENTER. ');
+    await perguntar('1) Faça o login na Stone no navegador que abriu.\n' +
+      '2) Vá em Vendas > Vendas feitas e escolha o período (ex.: Hoje ou Ontem).\n' +
+      '3) Volte aqui e aperte ENTER. ');
   }
-  const urlLista = page.url();
+  urlLista = page.url();
+  if (!(await ate(async () => (await linhasDaLista(page)).length > 0, 20))) {
+    console.log('\nNão achei a lista de vendas nesta tela. Confira se está em Vendas > Vendas feitas.');
+    await print(page, 'sem-lista');
+  }
 
-  const feitas = new Set();   // vendas já tratadas nesta rodada (evita nota duplicada)
-  let emitidas = 0, erros = 0, pularam = 0;
+  const vistas = new Set();
+  const cont = { emitida: 0, erro: 0, pulada: 0, teste: 0, jatem: 0 };
+  const feitas = () => (MODO_TESTE ? cont.teste + cont.erro : cont.emitida);
 
-  while (emitidas < LIMITE) {
-    let botoes = (await acharBotoesGerar(page)).filter((b) => !feitas.has(b.venda));
-
-    if (MODO_TESTE) {
-      await Promise.all(page.frames().map((f) => f.evaluate(() =>
-        document.querySelectorAll('[data-robo-nf]').forEach((el) => { el.style.outline = '3px solid #ff3b6b'; })).catch(() => {})));
-      botoes.forEach((b) => {
-        const p = planejar(b.venda);
-        if (p.erro) registrar(b.venda, 'PULARIA', p.erro);
-        else registrar(b.venda, 'emitiria', `R$ ${p.valor} → ${p.qtd}× "${p.produto.texto}"`);
-      });
-      await page.screenshot({ path: path.join(pasta, `teste-${carimbo}.png`), fullPage: true }).catch(() => {});
-      console.log(`\nEncontrei ${botoes.length} venda(s) com botão de gerar nota nesta tela (destacadas em rosa no navegador).`);
-      if (!botoes.length) console.log('Nenhum botão encontrado: ajuste "botaoGerarNota" no config.json com o texto exato do botão.');
+  while (feitas() < LIMITE) {
+    const linhas = await linhasDaLista(page);
+    const alvo = linhas.find((l) => l.aprovada && !registro[l.chave] && !vistas.has(l.chave));
+    if (!alvo) {
+      if (await carregarMais(page, linhas.length)) continue;
+      console.log('\nNão há mais vendas para emitir nesta lista.');
       break;
     }
-
-    if (!botoes.length) {
-      const prox = RE_PROXIMA && await botaoVisivel(page, RE_PROXIMA);
-      if (prox) { await prox.click(); await espera(2500); continue; }
-      console.log('\nNão há mais vendas sem nota nesta tela.');
-      break;
-    }
-
-    const alvo = botoes[0];
-    feitas.add(alvo.venda);
-    const plano = planejar(alvo.venda);
-    if (plano.erro) { pularam++; registrar(alvo.venda, 'PULADA', plano.erro); continue; }
-    const textoAntes = new Set((await textoNaTela(page)).split('\n').map((l) => l.trim()));
-    await alvo.frame.locator(`[data-robo-nf="${alvo.indice}"]`).click();
-    const r = await concluirEmissao(page, textoAntes, plano);
-
-    if (r.ok) { emitidas++; registrar(alvo.venda, 'emitida', `${plano.qtd}× ${plano.produto.texto} — ${r.detalhe}`); }
-    else {
-      erros++;
-      registrar(alvo.venda, 'ERRO', r.detalhe);
-      await page.screenshot({ path: path.join(pasta, `erro-${carimbo}-${erros}.png`), fullPage: true }).catch(() => {});
-      if (cfg.pararNoPrimeiroErro) { console.log('\nParei no primeiro erro (pararNoPrimeiroErro = true). Veja o print na pasta relatorios/.'); break; }
-    }
-
-    await fecharAvisos(page);
-    if (page.url() !== urlLista) await page.goto(urlLista).catch(() => {});
+    vistas.add(alvo.chave);
+    await page.locator(`[data-robo-linha="${alvo.i}"]`).first().click();
+    const r = await processarVenda(page, alvo);
+    cont[r]++;
+    if (r === 'erro' && cfg.pararNoPrimeiroErro) { console.log('\nParei no primeiro erro. Veja o print na pasta relatorios/.'); break; }
     await espera(cfg.pausaEntreNotasSegundos * 1000);
   }
 
-  if (!MODO_TESTE) console.log(`\nResumo: ${emitidas} emitida(s), ${erros} erro(s), ${pularam} pulada(s) para conferir à mão. Limite desta rodada: ${LIMITE}.`);
+  console.log(MODO_TESTE
+    ? `\nResumo do teste: ${cont.teste} ok, ${cont.erro} erro(s), ${cont.pulada} pulada(s), ${cont.jatem} já tinham nota. Nada foi emitido.`
+    : `\nResumo: ${cont.emitida} emitida(s), ${cont.erro} erro(s), ${cont.pulada} pulada(s) para fazer à mão, ${cont.jatem} já tinham nota.`);
   console.log(`Relatório: ${arquivoRelatorio}\n`);
   if (!process.env.ROBO_SEM_PAUSA) await perguntar('Aperte ENTER para fechar o navegador. ');
   await ctx.close();
