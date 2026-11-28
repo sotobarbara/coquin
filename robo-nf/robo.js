@@ -172,7 +172,7 @@ async function voltarParaLista(page) {
 async function lerProdutos(page) {
   return page.evaluate(() => {
     const reRS = /R\$\s*[\d.]+,\d{2}/;
-    ['data-robo-chk', 'data-robo-mais', 'data-robo-menos', 'data-robo-qtd'].forEach((a) =>
+    ['data-robo-chk', 'data-robo-cbx', 'data-robo-mais', 'data-robo-menos', 'data-robo-qtd'].forEach((a) =>
       document.querySelectorAll(`[${a}]`).forEach((e) => e.removeAttribute(a)));
     const seletor = document.querySelector('[role=checkbox]') ? '[role=checkbox]' : 'input[type=checkbox]';
     const out = [];
@@ -191,9 +191,10 @@ async function lerProdutos(page) {
       const r = cb.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) alvo = cb.closest('label') || cb.parentElement;
       alvo.setAttribute('data-robo-chk', String(i));
+      cb.setAttribute('data-robo-cbx', String(i));
 
       let qtd = null, temInput = false;
-      let qEl = row.querySelector('input[type=number], input[inputmode=numeric]');
+      let qEl = row.querySelector('input[type=number], input[inputmode=numeric], input[type=text], input[type=tel], input:not([type])');
       if (qEl) { qtd = Number(qEl.value); temInput = true; qEl.setAttribute('data-robo-qtd', String(i)); }
       else {
         qEl = [...row.querySelectorAll('*')].find((e) => e.children.length === 0 && /^\d+$/.test((e.innerText || '').trim()));
@@ -212,7 +213,8 @@ async function lerProdutos(page) {
       }
       if (mais) mais.setAttribute('data-robo-mais', String(i));
       if (menos) menos.setAttribute('data-robo-menos', String(i));
-      out.push({ i, nome, preco, marcado, qtd, temInput, temMais: !!mais, temMenos: !!menos });
+      const html = row.outerHTML.replace(/<svg[\s\S]*?<\/svg>/g, '<svg/>').replace(/<img[^>]*>/g, '<img/>').replace(/\s(class|style)="[^"]*"/g, '').slice(0, 1500);
+      out.push({ i, nome, preco, marcado, qtd, temInput, temMais: !!mais, temMenos: !!menos, html });
     });
     return out;
   }).catch(() => []);
@@ -221,32 +223,65 @@ async function lerProdutos(page) {
 const mesmoNome = (a, b) => norm(a) === norm(b);
 
 async function ajustarProdutos(page, itens) {
-  for (let passo = 0; passo < 60; passo++) {
+  let ultima = '', repeticoes = 0;
+  const historico = [];
+  for (let passo = 0; passo < 40; passo++) {
     const lista = await lerProdutos(page);
     if (!lista.length) return { erro: 'não achei a lista de produtos na tela' };
     for (const it of itens) {
       const l = lista.find((x) => mesmoNome(x.nome, it.nome));
-      if (!l) return { erro: `o produto "${it.nome}" não aparece na tela` };
+      if (!l) return { erro: `o produto "${it.nome}" não aparece na tela`, diag: diagnostico(lista, historico) };
       if (l.preco && centavos(l.preco) !== it.cent) return { erro: `preço de "${it.nome}" na Stone é ${l.preco}, no config.json é ${reais(it.cent)}` };
     }
     let acao = null;
     for (const l of lista) {
       const quer = (itens.find((x) => mesmoNome(x.nome, l.nome)) || { qtd: 0 }).qtd;
-      if ((quer === 0 && l.marcado) || (quer > 0 && !l.marcado)) { acao = { tipo: 'chk', i: l.i }; break; }
+      if ((quer === 0 && l.marcado) || (quer > 0 && !l.marcado)) { acao = { tipo: 'chk', i: l.i, nome: l.nome }; break; }
       if (quer > 0 && l.qtd !== quer) {
-        if (l.qtd == null) return { erro: `não consegui ler a quantidade de "${l.nome}"` };
-        if (l.temInput) { acao = { tipo: 'qtd', i: l.i, valor: quer }; break; }
+        if (l.qtd == null) return { erro: `não consegui ler a quantidade de "${l.nome}"`, diag: diagnostico(lista, historico) };
+        if (l.temInput) { acao = { tipo: 'qtd', i: l.i, valor: quer, nome: l.nome }; break; }
         const tipo = l.qtd < quer ? 'mais' : 'menos';
-        if (!(tipo === 'mais' ? l.temMais : l.temMenos)) return { erro: `não achei o botão ${tipo === 'mais' ? '+' : '−'} de "${l.nome}"` };
-        acao = { tipo, i: l.i }; break;
+        if (!(tipo === 'mais' ? l.temMais : l.temMenos)) return { erro: `não achei o botão ${tipo === 'mais' ? '+' : '−'} de "${l.nome}"`, diag: diagnostico(lista, historico) };
+        acao = { tipo, i: l.i, nome: l.nome }; break;
       }
     }
     if (!acao) return { ok: true };
-    const alvo = page.locator(`[data-robo-${acao.tipo}="${acao.i}"]`).first();
-    if (acao.tipo === 'qtd') await alvo.fill(String(acao.valor)); else await alvo.click();
-    await espera(350);
+
+    // Se a mesma ação não muda nada, tenta outro jeito de clicar.
+    const chave = `${acao.tipo}:${acao.nome}`;
+    repeticoes = chave === ultima ? repeticoes + 1 : 0;
+    ultima = chave;
+    if (repeticoes >= 4) return { erro: 'não consegui acertar os produtos', diag: diagnostico(lista, historico) };
+    historico.push(`${acao.tipo} "${acao.nome}" (jeito ${repeticoes + 1})`);
+
+    const sel = (t) => page.locator(`[data-robo-${t}="${acao.i}"]`).first();
+    try {
+      if (acao.tipo === 'qtd') {
+        const q = sel('qtd');
+        if (repeticoes === 0) await q.fill(String(acao.valor));
+        else { await q.click({ clickCount: 3 }); await q.pressSequentially(String(acao.valor)); }
+        await q.press('Tab').catch(() => {});
+      } else if (acao.tipo === 'chk') {
+        if (repeticoes === 0) await sel('chk').click();
+        else if (repeticoes === 1) await sel('cbx').click({ force: true });
+        else if (repeticoes === 2) await sel('cbx').dispatchEvent('click');
+        else await page.getByText(acao.nome, { exact: true }).first().click();
+      } else {
+        if (repeticoes % 2 === 0) await sel(acao.tipo).click();
+        else await sel(acao.tipo).dispatchEvent('click');
+      }
+    } catch (e) { historico.push(`  falhou: ${e.message.split('\n')[0]}`); }
+    await espera(500);
   }
-  return { erro: 'não consegui acertar os produtos' };
+  return { erro: 'não consegui acertar os produtos', diag: diagnostico(await lerProdutos(page), historico) };
+}
+
+function diagnostico(lista, historico) {
+  const linhas = lista.map((l) => `  - "${l.nome}" ${l.preco} | marcado=${l.marcado} qtd=${l.qtd} campo=${l.temInput} +=${l.temMais} −=${l.temMenos}`);
+  const html = lista.map((l) => `\n----- ${l.nome}\n${l.html}`).join('\n');
+  const arq = path.join(pasta, `diagnostico-${carimbo}.txt`);
+  fs.writeFileSync(arq, `O que o robô leu:\n${linhas.join('\n')}\n\nO que tentou:\n${historico.join('\n')}\n\nHTML das linhas:${html}\n`);
+  return `O que o robô leu na tela de produtos:\n${linhas.join('\n')}\nO que ele tentou:\n  ${historico.slice(-8).join('\n  ')}\n(detalhes em relatorios/${path.basename(arq)})`;
 }
 
 // ---------- uma venda ----------
@@ -289,7 +324,7 @@ async function processarVenda(page, linha) {
   if (plano.erro) { registrar(nome, 'PULADA', '', plano.erro); await voltarParaLista(page); return 'pulada'; }
 
   const aj = await ajustarProdutos(page, plano.itens);
-  if (aj.erro) return falha(page, nome, aj.erro, plano.texto);
+  if (aj.erro) { if (aj.diag) console.log('\n' + aj.diag + '\n'); return falha(page, nome, aj.erro, plano.texto); }
   if (!(await ate(async () => RE_VALOR_BATE.test(await textoDaTela(page)), 6))) {
     return falha(page, nome, 'a Stone não mostrou "Valor bate com a venda"', plano.texto);
   }
