@@ -37,6 +37,23 @@ const RE_SUCESSO = /nota (fiscal )?(emitida|autorizada|gerada)|emitida com suces
 const RE_ERRO = /erro|falha|não foi possível|nao foi possivel|rejeitad|recusad/i;
 const RE_SAIR = /^\s*(sair|descartar|sim, sair|sair sem emitir|confirmar saída)\s*$/i;
 
+// ---------- cronômetro (mostra onde o tempo vai) ----------
+let marcas = {};
+const marca = (nome) => { marcas[nome] = Date.now(); };
+const somas = { abrir: 0, produtos: 0, emitir: 0, voltar: 0, total: 0, n: 0 };
+function fecharCronometro() {
+  const m = marcas, seg = (a, b) => (m[a] && m[b] ? (m[b] - m[a]) / 1000 : 0);
+  if (!m.emitiu || !m.fim) return '';
+  const t = { abrir: seg('inicio', 'nota'), produtos: seg('nota', 'emitir'), emitir: seg('emitir', 'emitiu'), voltar: seg('volta', 'fim'), total: seg('inicio', 'fim') };
+  Object.keys(t).forEach((k) => { somas[k] += t[k]; });
+  somas.n++;
+  return `${t.total.toFixed(0)}s`;
+}
+function mediaCronometro() {
+  const n = somas.n || 1, f = (k) => (somas[k] / n).toFixed(1) + 's';
+  return `Média por nota (${somas.n}): total ${f('total')} = abrir venda ${f('abrir')} + telas/produtos ${f('produtos')} + Stone emitindo ${f('emitir')} + voltar à lista ${f('voltar')}`;
+}
+
 // ---------- utilidades ----------
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const perguntar = (texto) => new Promise((ok) => {
@@ -158,10 +175,31 @@ async function linhasDaLista(page) {
       const t = el.innerText || '';
       return (t.match(reHora) || []).length === 1 && (t.match(reRS) || []).length === 1;
     };
-    const els = [...document.querySelectorAll('body *')].filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.height > 0 && unica(el) && !(el.parentElement && unica(el.parentElement));
-    });
+    // Rápido: parte de cada texto de horário e sobe até a "linha" (usa textContent, que não recalcula a tela).
+    const conta = (t, re) => (t.match(re) || []).length;
+    const achadas = new Set();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let no;
+    while ((no = walker.nextNode())) {
+      if (!/\d{1,2}:\d{2}/.test(no.nodeValue)) continue;
+      let el = no.parentElement, melhor = null;
+      while (el && el !== document.body) {
+        const t = el.textContent || '';
+        const h = conta(t, reHora), r = conta(t, reRS);
+        if (h > 1 || r > 1) break;
+        if (h === 1 && r === 1) melhor = el;
+        el = el.parentElement;
+      }
+      if (melhor) achadas.add(melhor);
+    }
+    let els = [...achadas].filter((el) => el.getBoundingClientRect().height > 0 && unica(el));
+    if (!els.length) {
+      // jeito antigo (lento), caso o rápido não ache nada
+      els = [...document.querySelectorAll('body *')].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.height > 0 && unica(el) && !(el.parentElement && unica(el.parentElement));
+      });
+    }
     document.querySelectorAll('[data-robo-linha]').forEach((e) => e.removeAttribute('data-robo-linha'));
     const cont = {};
     return els.map((el, i) => {
@@ -221,7 +259,16 @@ async function carregarMais(page, linhasAntes) {
 let jeitoQueFunciona = null;
 
 let urlLista = '';
+let histLista = 0;
 async function voltarParaLista(page) {
+  marca('volta');
+  const d = (await page.evaluate(() => history.length).catch(() => 0)) - histLista;
+  if (d > 0 && page.url() !== urlLista) {
+    await page.evaluate((n) => history.go(-n), d).catch(() => {});
+    await ate(async () => page.url() === urlLista, 6, 150);
+    const sair = await botao(page, RE_SAIR);
+    if (sair) { await sair.click().catch(() => {}); await ate(async () => page.url() === urlLista, 4, 150); }
+  }
   for (let i = 0; i < 6 && page.url() !== urlLista; i++) {
     await page.goBack({ timeout: 8000 }).catch(() => {});
     await espera(400);
@@ -230,6 +277,7 @@ async function voltarParaLista(page) {
   }
   if (page.url() !== urlLista) await page.goto(urlLista).catch(() => {});
   await ate(async () => (await linhasDaLista(page)).length > 0, 20);
+  marca('fim');
 }
 
 // ---------- tela: produtos ----------
@@ -335,7 +383,7 @@ async function ajustarProdutos(page, itens) {
         else await sel(acao.tipo).dispatchEvent('click');
       }
     } catch (e) { historico.push(`  falhou: ${e.message.split('\n')[0]}`); }
-    await espera(500);
+    await espera(300);
   }
   return { erro: 'não consegui acertar os produtos', diag: diagnostico(await lerProdutos(page), historico) };
 }
@@ -366,6 +414,7 @@ async function processarVenda(page, linha) {
     return 'pulada';
   }
   await abrir.click();
+  marca('nota');
 
   // 1. Tipo de nota: NFC-e
   if (!(await ate(async () => RE_TELA_TIPO.test(await textoDaTela(page)) || RE_TELA_PRODUTOS.test(await textoDaTela(page)), 15))) {
@@ -382,7 +431,7 @@ async function processarVenda(page, linha) {
 
   // 2. Produtos
   if (!(await ate(async () => RE_TELA_PRODUTOS.test(await textoDaTela(page)), 15))) return falha(page, nome, 'a tela de produtos não abriu', '', linha.chave);
-  await espera(800);
+  await ate(async () => (await lerProdutos(page)).length > 0, 8, 200);
   const m = (await textoDaTela(page)).match(/valor da venda\s*R\$\s*([\d.]+,\d{2})/i);
   const valor = m ? centavos(m[1]) : centavos(linha.valor);
   const plano = planejar(valor);
@@ -414,17 +463,19 @@ async function processarVenda(page, linha) {
     await prox.click();
     if (!emitiu) await ate(async () => (await textoDaTela(page)) !== telaAntes, 10);
   }
+  marca('emitir');
   if (!emitiu) return falha(page, nome, 'não achei o botão de emitir na revisão', plano.texto, linha.chave);
   salvarRegistro(linha.chave, { resultado: 'clicou-emitir', produtos: plano.texto });
 
   const fim = Date.now() + cfg.esperaMaximaEmissaoSegundos * 1000;
   while (Date.now() < fim) {
-    await espera(800);
+    await espera(300);
     const novas = (await textoDaTela(page)).split('\n').map((l) => l.trim()).filter((l) => l && !antes.has(l));
     const erro = novas.find((l) => RE_ERRO.test(l));
     if (erro) { salvarRegistro(linha.chave, { resultado: 'erro', produtos: plano.texto, detalhe: erro }); return falha(page, nome, erro, plano.texto, linha.chave); }
     const ok = novas.find((l) => RE_SUCESSO.test(l));
     if (ok) {
+      marca('emitiu');
       salvarRegistro(linha.chave, { resultado: 'emitida', produtos: plano.texto });
       registrar(nome, 'EMITIDA', plano.texto, ok);
       await voltarParaLista(page);
@@ -489,8 +540,13 @@ async function falha(page, nome, detalhe, produtos = '', chave = null) {
     }
     vistas.add(alvo.chave);
     salvarRegistro(alvo.chave, { resultado: 'em-andamento' });   // reserva: outro robô não pega esta venda
+    marcas = {}; marca('inicio');
+    histLista = await page.evaluate(() => history.length).catch(() => 0);
     await page.locator(`[data-robo-linha="${alvo.i}"]`).first().click();
     const r = await processarVenda(page, alvo);
+    const tempo = fecharCronometro();
+    if (tempo) console.log(`              ⏱ ${tempo}`);
+    if (somas.n && somas.n % 20 === 0 && tempo) console.log('  ' + mediaCronometro());
     cont[r]++;
     errosSeguidos = r === 'erro' ? errosSeguidos + 1 : (r === 'emitida' || r === 'teste' ? 0 : errosSeguidos);
     if (r === 'erro' && cfg.pararNoPrimeiroErro) { console.log('\nParei no primeiro erro. Veja o print na pasta relatorios/.'); break; }
@@ -508,6 +564,7 @@ async function falha(page, nome, detalhe, produtos = '', chave = null) {
   console.log(MODO_TESTE
     ? `\nResumo do teste: ${cont.teste} ok, ${cont.erro} erro(s), ${cont.pulada} pulada(s), ${cont.jatem} já tinham nota. Nada foi emitido.`
     : `\nResumo: ${cont.emitida} emitida(s), ${cont.erro} erro(s), ${cont.pulada} pulada(s) para fazer à mão, ${cont.jatem} já tinham nota.`);
+  if (somas.n) console.log(mediaCronometro());
   console.log(`Relatório: ${arquivoRelatorio}\n`);
   if (!process.env.ROBO_SEM_PAUSA) await perguntar('Aperte ENTER para fechar o navegador. ');
   await ctx.close();
