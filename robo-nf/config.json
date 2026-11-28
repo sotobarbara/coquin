@@ -8,11 +8,16 @@
     {
       "nome": "Gelato 3 bolas",
       "preco": 35
+    },
+    {
+      "nome": "Embalagem",
+      "preco": 3,
+      "acessorio": true
     }
   ],
   "vendasNoTeste": 3,
   "limiteDeNotas": 20,
   "pausaEntreNotasSegundos": 0.5,
   "esperaMaximaEmissaoSegundos": 90,
-  "pararNoPrimeiroErro": true
+  "pararNoPrimeiroErro": false
 }

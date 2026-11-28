@@ -120,18 +120,25 @@ const print = async (page, nome) => {
 // Acha a ÚNICA combinação dos produtos do config que dá o valor exato.
 // 30 → 1× 2 bolas | 35 → 1× 3 bolas | 65 → 1× 2 bolas + 1× 3 bolas | 70 → 2× 3 bolas.
 // Se não existir combinação, ou existir mais de uma (ex.: 210 = 7×30 ou 6×35), a venda é pulada.
-const PRODUTOS = cfg.produtos.map((p) => ({ nome: p.nome, cent: Math.round(Number(p.preco) * 100) }));
+// "acessorio": true (ex.: Embalagem) = no máximo 1 por item principal (gelato).
+const PRODUTOS = cfg.produtos.map((p) => ({ nome: p.nome, cent: Math.round(Number(p.preco) * 100), acessorio: !!p.acessorio }));
 function planejar(valorCent) {
   const sols = [];
   const rec = (i, resto, qtds) => {
-    if (sols.length > 1) return;
+    if (sols.length > 200) return;
     if (i === PRODUTOS.length) { if (resto === 0) sols.push([...qtds]); return; }
     for (let q = 0; q * PRODUTOS[i].cent <= resto && q <= 60; q++) { qtds.push(q); rec(i + 1, resto - q * PRODUTOS[i].cent, qtds); qtds.pop(); }
   };
   rec(0, valorCent, []);
-  if (sols.length === 0) return { erro: `${reais(valorCent)} não fecha com os produtos — fazer à mão` };
-  if (sols.length > 1) return { erro: `${reais(valorCent)} pode ser mais de uma combinação — fazer à mão` };
-  const itens = PRODUTOS.map((p, i) => ({ ...p, qtd: sols[0][i] })).filter((p) => p.qtd > 0);
+  const principais = (s) => s.reduce((t, q, i) => t + (PRODUTOS[i].acessorio ? 0 : q), 0);
+  const acessorios = (s) => s.reduce((t, q, i) => t + (PRODUTOS[i].acessorio ? q : 0), 0);
+  // válidas: pelo menos 1 gelato e no máximo 1 acessório por gelato; prefere a com menos acessórios
+  const validas = sols.filter((s) => principais(s) > 0 && acessorios(s) <= principais(s));
+  if (validas.length === 0) return { erro: `${reais(valorCent)} não fecha com os produtos — fazer à mão` };
+  const menor = Math.min(...validas.map(acessorios));
+  const melhores = validas.filter((s) => acessorios(s) === menor);
+  if (melhores.length > 1) return { erro: `${reais(valorCent)} pode ser mais de uma combinação — fazer à mão` };
+  const itens = PRODUTOS.map((p, i) => ({ ...p, qtd: melhores[0][i] })).filter((p) => p.qtd > 0);
   return { itens, texto: itens.map((p) => `${p.qtd}× ${p.nome}`).join(' + ') };
 }
 
@@ -454,6 +461,7 @@ async function falha(page, nome, detalhe, produtos = '', chave = null) {
   }
 
   const vistas = new Set();
+  let errosSeguidos = 0;
   const cont = { emitida: 0, erro: 0, pulada: 0, teste: 0, jatem: 0 };
   const feitas = () => (MODO_TESTE ? cont.teste + cont.erro : cont.emitida);
 
@@ -477,7 +485,16 @@ async function falha(page, nome, detalhe, produtos = '', chave = null) {
     await page.locator(`[data-robo-linha="${alvo.i}"]`).first().click();
     const r = await processarVenda(page, alvo);
     cont[r]++;
+    errosSeguidos = r === 'erro' ? errosSeguidos + 1 : (r === 'emitida' || r === 'teste' ? 0 : errosSeguidos);
     if (r === 'erro' && cfg.pararNoPrimeiroErro) { console.log('\nParei no primeiro erro. Veja o print na pasta relatorios/.'); break; }
+    if (errosSeguidos >= 5) {
+      process.stdout.write('\x07');
+      if (process.env.ROBO_SEM_PAUSA) break;
+      const resp = await perguntar('\n>>> 5 erros seguidos. Confira o Chrome deste robô (a Stone deslogou? tela travada?).\n>>> Arrume, deixe na lista de vendas e aperte ENTER para continuar (ou digite "sair"). ');
+      if (/^\s*sair/i.test(resp)) break;
+      errosSeguidos = 0;
+      urlLista = page.url();
+    }
     await espera(cfg.pausaEntreNotasSegundos * 1000);
   }
 
