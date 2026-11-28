@@ -502,7 +502,17 @@ async function falha(page, nome, detalhe, produtos = '', chave = null) {
   const opcoes = { headless: !!process.env.HEADLESS, viewport: null };
   let ctx;
   try { ctx = await chromium.launchPersistentContext(perfil, { ...opcoes, channel: 'chrome' }); }
-  catch { ctx = await chromium.launchPersistentContext(perfil, opcoes); }
+  catch (e1) {
+    try { ctx = await chromium.launchPersistentContext(perfil, opcoes); }
+    catch {
+      console.log(`\nNão consegui abrir o Chrome do robô ${ROBO}.`);
+      console.log('Quase sempre é porque o Chrome deste robô ainda está aberto (de uma rodada anterior).');
+      console.log(`→ Feche esse Chrome (Cmd + Q) e rode:  rm -f ${path.basename(perfil)}/Singleton*   e depois o comando do robô de novo.`);
+      console.log(`→ Ou use outro número:  caffeinate -dims node robo.js --robo ${ROBO + 1} --limite 5000`);
+      console.log(`\n(detalhe técnico: ${String(e1.message).split('\n')[0]})`);
+      process.exit(1);
+    }
+  }
   const page = ctx.pages()[0] || await ctx.newPage();
   page.on('dialog', (d) => d.accept().catch(() => {}));
   await page.goto(process.env.ROBO_URL || cfg.urlInicial).catch(() => {});
