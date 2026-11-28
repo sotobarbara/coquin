@@ -14,6 +14,31 @@ Você faz o login; o robô só repete os cliques e anota tudo numa planilha.
    O robô usa o **Google Chrome** já instalado. Se não tiver Chrome, rode também
    `npx playwright install chromium`.
 
+## Antes de tudo: os 2 produtos
+
+No `config.json`, em `"produtos"`, troque os textos `TROQUE: ...` pelo **nome de cada
+produto exatamente como aparece na tela da Stone** ao gerar a nota:
+
+```json
+"produtos": [
+  { "preco": 30, "textoNaTela": "nome do produto de 30" },
+  { "preco": 35, "textoNaTela": "nome do produto de 35" }
+]
+```
+
+O robô lê o valor da venda (R$) e escolhe sozinho:
+
+| Venda | O robô faz |
+|---|---|
+| R$ 35 | 1× produto de 35 |
+| R$ 30 | 1× produto de 30 |
+| R$ 70 | 2× produto de 35 (preenche a quantidade) |
+| R$ 60 | 2× produto de 30 |
+| R$ 65 (30 + 35), R$ 35,50, desconto… | **pula** e marca `PULADA` no relatório para fazer à mão |
+
+Ele só confirma a nota **depois** de clicar no produto certo. Se não achar o produto
+na tela, não confirma nada. Sem os nomes preenchidos, ele não emite (só o teste roda).
+
 ## Usar
 
 **Sempre comece pelo teste** (não emite nada):
@@ -23,8 +48,8 @@ npm run teste
 1. Abre um navegador → faça o login na Stone (senha + código).
 2. Vá até a **lista de vendas** onde aparece o botão de gerar nota.
 3. Volte ao terminal e aperte **ENTER**.
-4. O robô **destaca em rosa** os botões que ele clicaria e lista as vendas.
-   Confira se são as vendas certas.
+4. O robô **destaca em rosa** os botões que ele clicaria e lista cada venda com o
+   **produto e a quantidade** que escolheria. Confira se está tudo certo.
 
 **Emitir de verdade:**
 ```
@@ -40,7 +65,7 @@ para sair da conta.
 ## Relatório
 
 Cada rodada gera em `relatorios/` uma planilha `notas-....csv` (abre no Excel) com
-cada venda e o resultado: `emitida` ou `ERRO`. Em erro, salva um print da tela.
+cada venda, o produto escolhido e o resultado: `emitida`, `PULADA` (fazer à mão) ou `ERRO`. Em erro, salva um print da tela.
 
 ## Segurança contra nota duplicada
 
