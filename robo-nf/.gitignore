@@ -1,4 +1,4 @@
 node_modules/
-perfil-navegador/
+perfil-navegador*/
 relatorios/
-registro-notas.json
+registro-notas.json*

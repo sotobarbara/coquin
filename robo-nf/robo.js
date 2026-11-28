@@ -75,17 +75,33 @@ async function acharClicavel(page, rx) {
 const textoDaTela = (page) => page.evaluate(() => document.body.innerText || '').catch(() => '');
 
 // ---------- registro (evita nota duplicada entre rodadas) ----------
+const ROBO = argNum('--robo', 1);
 const arquivoRegistro = path.join(__dirname, 'registro-notas.json');
-const registro = fs.existsSync(arquivoRegistro) ? JSON.parse(fs.readFileSync(arquivoRegistro, 'utf8')) : {};
+const lerRegistro = () => { try { return JSON.parse(fs.readFileSync(arquivoRegistro, 'utf8')); } catch { return {}; } };
+let registro = lerRegistro();
+// Vários robôs podem rodar juntos: relê o arquivo antes de gravar para não apagar o que o outro salvou.
 const salvarRegistro = (chave, dados) => {
-  registro[chave] = { ...dados, quando: new Date().toLocaleString('pt-BR') };
-  fs.writeFileSync(arquivoRegistro, JSON.stringify(registro, null, 2));
+  registro = lerRegistro();   // o arquivo é a fonte da verdade (outro robô pode ter gravado)
+  registro[chave] = { ...dados, robo: ROBO, quando: new Date().toLocaleString('pt-BR') };
+  const tmp = `${arquivoRegistro}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(registro, null, 1));
+  fs.renameSync(tmp, arquivoRegistro);
 };
+const removerRegistro = (chave) => {
+  const disco = lerRegistro();
+  delete disco[chave];
+  registro = disco;
+  const tmp = `${arquivoRegistro}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(registro, null, 1));
+  fs.renameSync(tmp, arquivoRegistro);
+};
+// Reservas deste robô que ficaram de uma rodada interrompida (antes do clique em Emitir) são liberadas.
+for (const [k, v] of Object.entries(registro)) if (v.resultado === 'em-andamento' && v.robo === ROBO) removerRegistro(k);
 
 // ---------- relatório ----------
 const pasta = path.join(__dirname, 'relatorios');
 fs.mkdirSync(pasta, { recursive: true });
-const carimbo = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+const carimbo = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + (ROBO > 1 ? `-robo${ROBO}` : '');
 const arquivoRelatorio = path.join(pasta, `notas-${carimbo}${MODO_TESTE ? '-teste' : ''}.csv`);
 fs.writeFileSync(arquivoRelatorio, '﻿horario;venda;resultado;produtos;detalhe\n');
 const registrar = (venda, resultado, produtos = '', detalhe = '') => {
@@ -330,6 +346,7 @@ async function processarVenda(page, linha) {
   if (!abrir) {
     const t = await textoDaTela(page);
     if (carregou || RE_JA_TEM_NOTA.test(t)) { salvarRegistro(linha.chave, { resultado: 'ja-tinha-nota' }); registrar(nome, 'JÁ TEM NOTA'); await voltarParaLista(page); return 'jatem'; }
+    removerRegistro(linha.chave);
     registrar(nome, 'PULADA', '', `não achei "Emitir nota fiscal" — print ${await print(page, 'sem-botao')}`);
     await voltarParaLista(page);
     return 'pulada';
@@ -338,32 +355,33 @@ async function processarVenda(page, linha) {
 
   // 1. Tipo de nota: NFC-e
   if (!(await ate(async () => RE_TELA_TIPO.test(await textoDaTela(page)) || RE_TELA_PRODUTOS.test(await textoDaTela(page)), 15))) {
-    return falha(page, nome, 'a tela "Tipo de nota fiscal" não abriu');
+    return falha(page, nome, 'a tela "Tipo de nota fiscal" não abriu', '', linha.chave);
   }
   if (RE_TELA_TIPO.test(await textoDaTela(page))) {
     const nfce = await primeiroVisivel(page.getByRole('radio', { name: /^nfc-e$/i }));
     if (nfce) await nfce.check({ force: true }).catch(() => {});
     else { const l = await primeiroVisivel(page.getByText(/^\s*nfc-e\s*$/i)); if (l) await l.click(); }
     const cont = await ate(() => botao(page, /^\s*continuar\s*$/i), 10);
-    if (!cont) return falha(page, nome, 'não achei "Continuar" no tipo de nota');
+    if (!cont) return falha(page, nome, 'não achei "Continuar" no tipo de nota', '', linha.chave);
     await cont.click();
   }
 
   // 2. Produtos
-  if (!(await ate(async () => RE_TELA_PRODUTOS.test(await textoDaTela(page)), 15))) return falha(page, nome, 'a tela de produtos não abriu');
+  if (!(await ate(async () => RE_TELA_PRODUTOS.test(await textoDaTela(page)), 15))) return falha(page, nome, 'a tela de produtos não abriu', '', linha.chave);
   await espera(800);
   const m = (await textoDaTela(page)).match(/valor da venda\s*R\$\s*([\d.]+,\d{2})/i);
   const valor = m ? centavos(m[1]) : centavos(linha.valor);
   const plano = planejar(valor);
-  if (plano.erro) { registrar(nome, 'PULADA', '', plano.erro); await voltarParaLista(page); return 'pulada'; }
+  if (plano.erro) { salvarRegistro(linha.chave, { resultado: 'pulada', detalhe: plano.erro }); registrar(nome, 'PULADA', '', plano.erro); await voltarParaLista(page); return 'pulada'; }
 
   const aj = await ajustarProdutos(page, plano.itens);
-  if (aj.erro) { if (aj.diag) console.log('\n' + aj.diag + '\n'); return falha(page, nome, aj.erro, plano.texto); }
+  if (aj.erro) { if (aj.diag) console.log('\n' + aj.diag + '\n'); return falha(page, nome, aj.erro, plano.texto, linha.chave); }
   if (!(await ate(async () => RE_VALOR_BATE.test(await textoDaTela(page)), 6))) {
-    return falha(page, nome, 'a Stone não mostrou "Valor bate com a venda"', plano.texto);
+    return falha(page, nome, 'a Stone não mostrou "Valor bate com a venda"', plano.texto, linha.chave);
   }
 
   if (MODO_TESTE) {
+    removerRegistro(linha.chave);
     registrar(nome, 'OK (teste)', plano.texto, `print ${await print(page, 'teste-produtos')}`);
     await voltarParaLista(page);
     return 'teste';
@@ -375,14 +393,14 @@ async function processarVenda(page, linha) {
   let emitiu = false;
   for (let etapa = 0; etapa < 4 && !emitiu; etapa++) {
     const prox = await ate(async () => (await botao(page, RE_EMITIR_FINAL)) || (await botao(page, RE_CONTINUAR)), 15);
-    if (!prox) return falha(page, nome, 'travou antes de emitir (nenhum botão para seguir)', plano.texto);
+    if (!prox) return falha(page, nome, 'travou antes de emitir (nenhum botão para seguir)', plano.texto, linha.chave);
     const rotulo = (await prox.innerText().catch(() => '')).trim();
     if (RE_EMITIR_FINAL.test(rotulo)) emitiu = true;
     const telaAntes = await textoDaTela(page);
     await prox.click();
     if (!emitiu) await ate(async () => (await textoDaTela(page)) !== telaAntes, 10);
   }
-  if (!emitiu) return falha(page, nome, 'não achei o botão de emitir na revisão', plano.texto);
+  if (!emitiu) return falha(page, nome, 'não achei o botão de emitir na revisão', plano.texto, linha.chave);
   salvarRegistro(linha.chave, { resultado: 'clicou-emitir', produtos: plano.texto });
 
   const fim = Date.now() + cfg.esperaMaximaEmissaoSegundos * 1000;
@@ -390,7 +408,7 @@ async function processarVenda(page, linha) {
     await espera(800);
     const novas = (await textoDaTela(page)).split('\n').map((l) => l.trim()).filter((l) => l && !antes.has(l));
     const erro = novas.find((l) => RE_ERRO.test(l));
-    if (erro) { salvarRegistro(linha.chave, { resultado: 'erro', produtos: plano.texto, detalhe: erro }); return falha(page, nome, erro, plano.texto); }
+    if (erro) { salvarRegistro(linha.chave, { resultado: 'erro', produtos: plano.texto, detalhe: erro }); return falha(page, nome, erro, plano.texto, linha.chave); }
     const ok = novas.find((l) => RE_SUCESSO.test(l));
     if (ok) {
       salvarRegistro(linha.chave, { resultado: 'emitida', produtos: plano.texto });
@@ -400,10 +418,11 @@ async function processarVenda(page, linha) {
     }
   }
   salvarRegistro(linha.chave, { resultado: 'incerto', produtos: plano.texto });
-  return falha(page, nome, 'cliquei em emitir mas não vi confirmação — confira em Notas Fiscais', plano.texto);
+  return falha(page, nome, 'cliquei em emitir mas não vi confirmação — confira em Notas Fiscais', plano.texto, linha.chave);
 }
 
-async function falha(page, nome, detalhe, produtos = '') {
+async function falha(page, nome, detalhe, produtos = '', chave = null) {
+  if (chave && registro[chave] && registro[chave].resultado === 'em-andamento') removerRegistro(chave);
   registrar(nome, 'ERRO', produtos, `${detalhe} — print ${await print(page, 'erro')}`);
   await voltarParaLista(page);
   return 'erro';
@@ -411,10 +430,10 @@ async function falha(page, nome, detalhe, produtos = '') {
 
 // ---------- principal ----------
 (async () => {
-  console.log(`\n=== Robô de notas Coquin — ${MODO_TESTE ? `TESTE em ${LIMITE} venda(s) (não emite nada)` : `EMISSÃO REAL (até ${LIMITE} notas)`} ===`);
+  console.log(`\n=== Robô ${ROBO} de notas Coquin — ${MODO_TESTE ? `TESTE em ${LIMITE} venda(s) (não emite nada)` : `EMISSÃO REAL (até ${LIMITE} notas)`} ===`);
   console.log(`Produtos: ${PRODUTOS.map((p) => `${p.nome} = ${reais(p.cent)}`).join(' | ')}\n`);
 
-  const perfil = path.join(__dirname, 'perfil-navegador');
+  const perfil = path.join(__dirname, ROBO > 1 ? `perfil-navegador-${ROBO}` : 'perfil-navegador');
   const opcoes = { headless: !!process.env.HEADLESS, viewport: null };
   let ctx;
   try { ctx = await chromium.launchPersistentContext(perfil, { ...opcoes, channel: 'chrome' }); }
@@ -440,6 +459,7 @@ async function falha(page, nome, detalhe, produtos = '') {
 
   while (feitas() < LIMITE) {
     const linhas = await linhasDaLista(page);
+    registro = lerRegistro();
     const alvo = linhas.find((l) => l.aprovada && !registro[l.chave] && !vistas.has(l.chave));
     if (!alvo) {
       if (await carregarMais(page, linhas)) continue;
@@ -453,6 +473,7 @@ async function falha(page, nome, detalhe, produtos = '') {
       continue;
     }
     vistas.add(alvo.chave);
+    salvarRegistro(alvo.chave, { resultado: 'em-andamento' });   // reserva: outro robô não pega esta venda
     await page.locator(`[data-robo-linha="${alvo.i}"]`).first().click();
     const r = await processarVenda(page, alvo);
     cont[r]++;

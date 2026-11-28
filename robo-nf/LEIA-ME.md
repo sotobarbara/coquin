@@ -60,3 +60,17 @@ Para parar a qualquer momento: feche o navegador ou aperte `Ctrl + C` no Termina
 
 `relatorios/notas-....csv` (abre no Excel): cada venda, os produtos marcados e o
 resultado — `EMITIDA`, `PULADA`, `JÁ TEM NOTA` ou `ERRO`.
+
+## Vários robôs ao mesmo tempo (mais rápido)
+
+Abra uma aba do Terminal para cada robô (`Cmd + T`), entre na pasta e rode:
+```
+caffeinate -dims node robo.js --robo 1 --limite 500
+caffeinate -dims node robo.js --robo 2 --limite 500
+caffeinate -dims node robo.js --robo 3 --limite 500
+```
+- Cada robô abre o seu próprio Chrome (faça o login em cada um na primeira vez).
+- **Escolha um dia diferente em cada um** (ex.: robô 1 = dia 24, robô 2 = dia 23, robô 3 = dia 22).
+- Eles dividem o mesmo registro: cada venda é reservada por quem pegou primeiro, então
+  um não emite a nota do outro.
+- Total emitido (todos os robôs): `grep -c '"emitida"' registro-notas.json`
