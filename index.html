@@ -1442,7 +1442,7 @@ main{padding-top:18px}
 const SUPABASE_URL='https://anrfipczginloozmatht.supabase.co';
 const SUPABASE_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFucmZpcGN6Z2lubG9vem1hdGh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ5ODk3NzEsImV4cCI6MjEwMDU2NTc3MX0.Je1pF13l5Lael0EZkDC6o1Qk2XJWcusmX_ElcvdPx40';
 const STORE='coquin_v2';
-const APP_VERSION='v9.4 · painel financeiro'
+const APP_VERSION='v9.5 · insumo real no painel'
 const DEFAULT_GOAL=1200, DEFAULT_UNIT='Imprensa', DEFAULT_PRICE=35, DEFAULT_PRICE2=30;   // 3 bolas / 2 bolas
 /* Lojas e de-para maquininha (N DE SERIE da Stone) → loja. Várias maquininhas podem ser da mesma loja.
    Valor do serialMap: 'storeId' (sempre) OU {store,from,to} / [{store,from,to}] (por período, datas ISO YYYY-MM-DD). */
@@ -2310,7 +2310,7 @@ function cashRow(m,opts){ opts=opts||{}; const isIn=m.type==='in'; const [Y,M,D]
     +'<div class="info"><div class="r1 cf-amt '+(isIn?'in':'out')+'">'+(isIn?'+':'−')+money(m.amount||0)+'</div><div class="r2">'+meta+'</div></div>'
     +payBtn+'<button class="del" data-cashedit="'+m.id+'" aria-label="Editar">'+penIcon+'</button></div>';
 }
-const CAT_ICON={'Aluguel':'🏠','Salário':'👥','Adiantamento':'👥','Benefício':'🎟️','Vale':'🎟️','Comissão':'👥','Insumos':'🥥','Insumos (CMV)':'🥥','Fornecedor':'📦','Gás / Energia':'⚡','Embalagem':'🥤','Marketing':'📣','Manutenção':'🔧','Impostos':'🧾','Pessoal':'👤','Outros':'•'};
+const CAT_ICON={'Aluguel':'🏠','Salário':'👥','Adiantamento':'👥','Benefício':'🎟️','Vale':'🎟️','Comissão':'👥','Insumos':'🥥','Insumos (CMV)':'🥥','Insumos (pago)':'🥥','Fornecedor':'📦','Gás / Energia':'⚡','Embalagem':'🥤','Marketing':'📣','Manutenção':'🔧','Impostos':'🧾','Pessoal':'👤','Outros':'•'};
 function renderPainel(){
   const key=viewMonth;
   $('fpMonth').textContent='Coquin · '+monthName(key);
@@ -2326,9 +2326,12 @@ function renderPainel(){
   });
   // insumos estimados (CMV) pelo custo médio por gelato — mesmo modelo da aba Dados
   const cocoC=avgUnitCost(stockOf(key,'deposito'),'deposito'), sorvC=avgUnitCost(stockOf(key,'sorvete'),'sorvete');
-  const cogs=gel*(cocoC/PRODUCTS.deposito.yield + sorvC/PRODUCTS.sorvete.yield);
+  const cogsEst=gel*(cocoC/PRODUCTS.deposito.yield + sorvC/PRODUCTS.sorvete.yield);
+  // insumo: usa o valor REAL que saiu da conta (marcado como Insumos no extrato/caixa); senão, o estimado por gelato
+  const useReal=insumoCash>0;
+  const insumoCost=useReal?insumoCash:cogsEst, insumoCat='Insumos';
   const recLiq=rev+cashIn-taxaMonth;
-  const custos=cogs+cashOut;
+  const custos=insumoCost+cashOut;
   const lucro=recLiq-custos, margem=rev>0?lucro/rev*100:0;
 
   $('fpRec').textContent=money(recLiq);
@@ -2338,17 +2341,18 @@ function renderPainel(){
   $('fpLucD').textContent = (lucro>=0?'no azul':'no vermelho');
   $('fpMar').textContent=Math.round(margem)+'%';
   $('fpCus').textContent=money(custos);
-  $('fpCusD').textContent=(cogs>0?'insumos '+money(cogs):'')+(cogs>0&&cashOut>0?' + ':'')+(cashOut>0?'despesas '+money(cashOut):'');
+  $('fpCusD').textContent=(insumoCost>0?'insumos '+money(insumoCost):'')+(insumoCost>0&&cashOut>0?' + ':'')+(cashOut>0?'despesas '+money(cashOut):'');
   $('fpCusTot').textContent=money(custos);
 
   // para onde foi o dinheiro — categorias de custo
   const catList=Object.entries(byCat);
-  if(cogs>0) catList.push(['Insumos (CMV)',cogs]);
+  if(insumoCost>0) catList.push([insumoCat,insumoCost]);
   catList.sort((a,b)=>b[1]-a[1]);
   const maxC=Math.max(1,...catList.map(c=>c[1]));
   $('fpCats').innerHTML = catList.length? catList.map(([c,v])=>{
-    const pct=custos>0?Math.round(v/custos*100):0, n=cntCat[c]||0, est=(c==='Insumos (CMV)');
-    return '<div class="fp-cat"><span class="fn">'+(CAT_ICON[c]||'•')+' '+c+(est?' <small style="opacity:.6">estimado</small>':(n>1?' <small style="opacity:.6">'+n+'×</small>':''))+'</span>'
+    const pct=custos>0?Math.round(v/custos*100):0, n=cntCat[c]||0, isIns=(c===insumoCat);
+    const tag=isIns?(useReal?'pago':'estimado'):(n>1?n+'×':'');
+    return '<div class="fp-cat"><span class="fn">'+(CAT_ICON[c]||'•')+' '+c+(tag?' <small style="opacity:.6">'+tag+'</small>':'')+'</span>'
       +'<span class="fbar"><i style="width:'+Math.round(v/maxC*100)+'%"></i></span>'
       +'<span class="fvv">'+money(v)+'</span><span class="fpc">'+pct+'%</span></div>';
   }).join('') : '<div class="empty" style="padding:22px 16px"><p>Importe o extrato do banco para ver os custos separados.</p></div>';
@@ -2359,7 +2363,7 @@ function renderPainel(){
     +'<div class="chk-row"><span>Faturamento (vendas)</span><span>'+money(rev)+'</span></div>'
     +(cashIn>0?'<div class="chk-row"><span>+ Outras entradas</span><span>+'+money(cashIn)+'</span></div>':'')
     +'<div class="chk-row"><span>− Taxa da maquininha</span><span>−'+money(taxaMonth)+'</span></div>'
-    +'<div class="chk-row"><span>− Insumos (CMV)</span><span>−'+money(cogs)+'</span></div>'
+    +'<div class="chk-row"><span>− '+insumoCat+(useReal&&cogsEst>0?' <small style="opacity:.6">estimado seria '+money(cogsEst)+'</small>':'')+'</span><span>−'+money(insumoCost)+'</span></div>'
     +(cashOut>0?'<div class="chk-row"><span>− Despesas (extrato/caixa)</span><span>−'+money(cashOut)+'</span></div>':'')
     +'<div class="chk-row quebra '+(lucro>=0?'ok':'crit')+'"><span>= Lucro do mês</span><b>'+money(lucro)+'</b></div>';
 
