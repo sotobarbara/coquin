@@ -983,6 +983,9 @@ main{padding-top:18px}
   <div class="section-title" style="margin-top:20px">🔔 Alertas inteligentes</div>
   <div class="fp-alerts" id="fpAlerts"></div>
 
+  <div class="section-title" style="margin-top:22px">Fornecedores <span class="st-side">gasto no mês</span></div>
+  <div class="fp-grid" id="fpForn"></div>
+
   <div class="section-title" style="margin-top:22px">Para onde foi o dinheiro <span class="st-side" id="fpCusTot"></span></div>
   <div class="card" style="padding:4px 0" id="fpCats"></div>
 
@@ -1442,7 +1445,7 @@ main{padding-top:18px}
 const SUPABASE_URL='https://anrfipczginloozmatht.supabase.co';
 const SUPABASE_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFucmZpcGN6Z2lubG9vem1hdGh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ5ODk3NzEsImV4cCI6MjEwMDU2NTc3MX0.Je1pF13l5Lael0EZkDC6o1Qk2XJWcusmX_ElcvdPx40';
 const STORE='coquin_v2';
-const APP_VERSION='v9.5 · insumo real no painel'
+const APP_VERSION='v9.6 · colaboradores e fornecedores'
 const DEFAULT_GOAL=1200, DEFAULT_UNIT='Imprensa', DEFAULT_PRICE=35, DEFAULT_PRICE2=30;   // 3 bolas / 2 bolas
 /* Lojas e de-para maquininha (N DE SERIE da Stone) → loja. Várias maquininhas podem ser da mesma loja.
    Valor do serialMap: 'storeId' (sempre) OU {store,from,to} / [{store,from,to}] (por período, datas ISO YYYY-MM-DD). */
@@ -1450,13 +1453,23 @@ const DEFAULT_STORES=[{id:'beiramar',name:'Beira Mar'},{id:'imprensa',name:'Impr
 const DEFAULT_SERIALMAP={'XC03020355074':'beiramar','4AH38939D':{store:'beiramar',from:'2026-10-23'},'4AH78SS4W':'imprensa','XC03020753916':[{store:'eventos',to:'2026-10-31'},{store:'beiramar',from:'2026-11-01'}]};
 /* folha de pagamento — cadastro de cargos e salários */
 const DEFAULT_EMPLOYEES=[
-  {id:'e1',name:'José Wagner',cargo:'Auxiliar de Operações II',contrato:'CLT',escala:'6x1',salario:2000,va:400,vt:0,vtDia:10.80,producao:0,desconto:0,active:true},
-  {id:'e2',name:'José Arnaldo',cargo:'Auxiliar de Operações I',contrato:'PJ',escala:'6x1',salario:1700,va:400,vt:0,vtDia:0,producao:0,desconto:0,active:true},
-  {id:'e3',name:'Paulo Johnatam',cargo:'Atendente I',contrato:'PJ',escala:'6x1',salario:1700,va:400,vt:250,vtDia:0,producao:140,desconto:0,active:true},
-  {id:'e4',name:'Laryssa Cristina',cargo:'Atendente I',contrato:'PJ',escala:'6x1',salario:1700,va:400,vt:250,vtDia:0,producao:140,desconto:0,active:true},
-  {id:'e5',name:'Ingrid Kaianny',cargo:'Supervisora Operacional',contrato:'PJ',escala:'6x1',salario:4000,va:0,vt:0,vtDia:0,producao:0,desconto:0,active:true},
-  {id:'e6',name:'Paulo Roberto',cargo:'Atendente I',contrato:'CLT',escala:'5x2',salario:1750,va:400,vt:0,vtDia:10.80,producao:0,desconto:0,active:true}
+  {id:'e1',name:'José Edson Serafim de Sousa',cargo:'Auxiliar Operacional',contrato:'CLT',escala:'5x2',salario:2000,hora:9.09,va:0,vt:0,vtDia:0,producao:0,desconto:0,desde:'2026-11-11',folga:'ter/qua',active:true},
+  {id:'e2',name:'Victor Hugo Lopes Pereira',cargo:'Auxiliar Operacional',contrato:'CLT',escala:'5x2',salario:2000,hora:9.09,va:0,vt:0,vtDia:0,producao:0,desconto:0,desde:'2026-11-12',folga:'seg/qua',active:true},
+  {id:'e3',name:'Paulo Jhonatam Monteiro da Silva',cargo:'Atendente',contrato:'CLT',escala:'5x2',salario:1850,hora:8.41,va:0,vt:0,vtDia:0,producao:0,desconto:0,desde:'2026-11-01',folga:'seg/qua',active:true},
+  {id:'e4',name:'Gladeene Costa Pereira',cargo:'Atendente I',contrato:'CLT',escala:'5x2',salario:1850,hora:8.41,va:0,vt:0,vtDia:0,producao:0,desconto:0,desde:'2026-11-09',folga:'seg/qua',active:true},
+  {id:'e5',name:'Ingrid Kaianny',cargo:'Supervisora Operacional',contrato:'PJ',escala:'6x1',salario:4000,hora:18.18,va:0,vt:0,vtDia:0,producao:0,desconto:0,desde:'2026-07-01',folga:'ter',active:true},
+  {id:'e6',name:'Kaleby Paiva Siqueira',cargo:'Atendente III',contrato:'CLT',escala:'5x2',salario:2400,hora:10.91,va:0,vt:0,vtDia:0,producao:0,desconto:0,desde:'2026-11-12',folga:'ter/qua',active:true},
+  {id:'e7',name:'Ana Késsia Pinheiro de Souza',cargo:'Auxiliar de estoque',contrato:'CLT',escala:'5x2',salario:1850,hora:8.41,va:0,vt:0,vtDia:0,producao:0,desconto:0,desde:'2026-11-09',folga:'ter/qua',active:true},
+  {id:'e8',name:'Lucia Helena Bleasby Teles',cargo:'Atendente I',contrato:'CLT',escala:'5x2',salario:1850,hora:8.41,va:0,vt:0,vtDia:0,producao:0,desconto:0,desde:'2026-11-23',folga:'seg/qua',active:true},
+  {id:'e9',name:'Pedro Lucas Ferreira da Silva',cargo:'Atendente I',contrato:'CLT',escala:'5x2',salario:1850,hora:8.41,va:0,vt:0,vtDia:0,producao:0,desconto:0,desde:'2026-11-23',folga:'seg/qua',active:true}
 ];
+/* fornecedores nomeados — reconhecidos no extrato e com card de gasto/mês. gelato/cocos/coco ralado = Insumos */
+const FORNECEDORES=[
+  {id:'sammy', nome:'Sammy', produto:'gelato', ic:'🍨', cat:'Insumos', match:/\bSAMMY\b/},
+  {id:'fjoel', nome:'Francisco Joel', produto:'cocos', ic:'🥥', cat:'Insumos', match:/FRANCISCO JOEL|JOEL RODRIGUES/},
+  {id:'fhenrique', nome:'Francisco Henrique', produto:'coco ralado', ic:'🥥', cat:'Insumos', match:/FRANCISCO HENRIQUE|HENRIQUE C(ESAR|\.)? ?MACIEL|HENRIQUE MACIEL/}
+];
+function fornOf(text){ const s=(text||'').toUpperCase(); return FORNECEDORES.find(f=>f.match.test(s))||null; }
 /* squads — estrutura da operação por loja (visual/organograma) */
 /* squads editáveis — vaga fixa aponta p/ um funcionário da folha (empId); custo vem da folha.
    freela tem diária própria (cost). plan = estimativa p/ vaga fixa ainda em aberto. */
@@ -1512,6 +1525,8 @@ function folhaPagoMap(key){ if(!db.settings.folhaPago) db.settings.folhaPago={};
 function isEventPago(key, empId, ev){ return !!folhaPagoMap(key)[empId+'|'+ev]; }
 function ensureStores(){ if(!Array.isArray(db.settings.stores)||!db.settings.stores.length) db.settings.stores=DEFAULT_STORES.map(s=>({...s})); if(!db.settings.serialMap||typeof db.settings.serialMap!=='object') db.settings.serialMap=JSON.parse(JSON.stringify(DEFAULT_SERIALMAP)); if(!db.settings.caixaInicial||typeof db.settings.caixaInicial!=='object') db.settings.caixaInicial={};
   if(!Array.isArray(db.settings.employees)||!db.settings.employees.length) db.settings.employees=JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES));
+  // roster oficial de colaboradores (instala uma vez, substituindo a lista provisória)
+  if(db.settings.staffSeed!=='2026-11'){ db.settings.employees=JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES)); db.settings.staffSeed='2026-11'; }
   if(!db.settings.folhaPago||typeof db.settings.folhaPago!=='object') db.settings.folhaPago={};
   if(!Array.isArray(db.settings.squads)||!db.settings.squads.length) db.settings.squads=JSON.parse(JSON.stringify(DEFAULT_SQUADS));
   // loja padrão: maquininha sem série mapeada conta como esta loja (ex.: Beira Mar, que concentra o fluxo)
@@ -1604,7 +1619,7 @@ const Cloud={
       pending.forEach(x=>this.pushClosing(x));
     }
     if(st){ db.settings={unit:st.unit||DEFAULT_UNIT,price:+st.price||DEFAULT_PRICE,price2:(+st.price2||DEFAULT_PRICE2),custoPlan:(+st.custo_plan||DEFAULT_COST),weekdayGoals:(st.wk_goals||null)}; db.goals=st.goals||{};
-      if(st.lojas&&typeof st.lojas==='object'){ if(Array.isArray(st.lojas.stores)) db.settings.stores=st.lojas.stores; if(st.lojas.serialMap&&typeof st.lojas.serialMap==='object') db.settings.serialMap=st.lojas.serialMap; if(st.lojas.caixaInicial&&typeof st.lojas.caixaInicial==='object') db.settings.caixaInicial=st.lojas.caixaInicial; if(Array.isArray(st.lojas.employees)) db.settings.employees=st.lojas.employees; if(st.lojas.folhaPago&&typeof st.lojas.folhaPago==='object') db.settings.folhaPago=st.lojas.folhaPago; if(Array.isArray(st.lojas.squads)) db.settings.squads=st.lojas.squads; if(typeof st.lojas.defaultStore==='string') db.settings.defaultStore=st.lojas.defaultStore; if(st.lojas.serialDayMap&&typeof st.lojas.serialDayMap==='object') db.settings.serialDayMap=st.lojas.serialDayMap; if(+st.lojas.priceAgua>0) db.settings.priceAgua=+st.lojas.priceAgua; if(+st.lojas.priceRefri>0) db.settings.priceRefri=+st.lojas.priceRefri; } ensureStores(); }
+      if(st.lojas&&typeof st.lojas==='object'){ if(Array.isArray(st.lojas.stores)) db.settings.stores=st.lojas.stores; if(st.lojas.serialMap&&typeof st.lojas.serialMap==='object') db.settings.serialMap=st.lojas.serialMap; if(st.lojas.caixaInicial&&typeof st.lojas.caixaInicial==='object') db.settings.caixaInicial=st.lojas.caixaInicial; if(Array.isArray(st.lojas.employees)) db.settings.employees=st.lojas.employees; if(st.lojas.folhaPago&&typeof st.lojas.folhaPago==='object') db.settings.folhaPago=st.lojas.folhaPago; if(Array.isArray(st.lojas.squads)) db.settings.squads=st.lojas.squads; if(typeof st.lojas.defaultStore==='string') db.settings.defaultStore=st.lojas.defaultStore; if(st.lojas.serialDayMap&&typeof st.lojas.serialDayMap==='object') db.settings.serialDayMap=st.lojas.serialDayMap; if(+st.lojas.priceAgua>0) db.settings.priceAgua=+st.lojas.priceAgua; if(+st.lojas.priceRefri>0) db.settings.priceRefri=+st.lojas.priceRefri; if(st.lojas.staffSeed) db.settings.staffSeed=st.lojas.staffSeed; } ensureStores(); }
     const {data:sk,error:eSk}=await c.from('stock').select('*').order('date',{ascending:false});
     if(!eSk && sk){ // merge stock (chave data+produto); preserva recebido/transferido locais se a nuvem voltar sem as colunas
       const locByKey={}; (db.stock||[]).forEach(x=>{ if(x&&x.date) locByKey[x.date+'|'+migProd(x.product)]=x; });
@@ -1658,7 +1673,7 @@ const Cloud={
     try{ const err=await this._upsert('cashflow',[full,mid,core],'id'); if(err) throw err; m.synced=true; Store.save(db); }
     catch(e){ toast('⚠︎ Sem conexão — salvo neste aparelho'); } },
   async delCash(id){ if(!this.on)return; try{ await this.client.from('cashflow').delete().eq('id',id);}catch(e){} },
-  async pushSettings(){ if(!this.on)return; const base={id:1,unit:db.settings.unit,price:db.settings.price,custo_plan:db.settings.custoPlan,wk_goals:(db.settings.weekdayGoals||null),goals:db.goals}; const lojas={stores:db.settings.stores||null,serialMap:db.settings.serialMap||null,caixaInicial:db.settings.caixaInicial||null,employees:db.settings.employees||null,folhaPago:db.settings.folhaPago||null,squads:db.settings.squads||null,defaultStore:db.settings.defaultStore||null,serialDayMap:db.settings.serialDayMap||null,priceAgua:db.settings.priceAgua,priceRefri:db.settings.priceRefri};
+  async pushSettings(){ if(!this.on)return; const base={id:1,unit:db.settings.unit,price:db.settings.price,custo_plan:db.settings.custoPlan,wk_goals:(db.settings.weekdayGoals||null),goals:db.goals}; const lojas={stores:db.settings.stores||null,serialMap:db.settings.serialMap||null,caixaInicial:db.settings.caixaInicial||null,employees:db.settings.employees||null,folhaPago:db.settings.folhaPago||null,squads:db.settings.squads||null,defaultStore:db.settings.defaultStore||null,serialDayMap:db.settings.serialDayMap||null,priceAgua:db.settings.priceAgua,priceRefri:db.settings.priceRefri,staffSeed:db.settings.staffSeed||null};
     try{ let {error}=await this.client.from('app_settings').upsert({...base,price2:db.settings.price2,lojas}); if(error){ ({error}=await this.client.from('app_settings').upsert({...base,price2:db.settings.price2})); if(error) await this.client.from('app_settings').upsert(base); } }catch(e){} },
   subscribe(){
     try{ this.client.channel('coquin-rt')
@@ -2343,6 +2358,12 @@ function renderPainel(){
   $('fpCus').textContent=money(custos);
   $('fpCusD').textContent=(insumoCost>0?'insumos '+money(insumoCost):'')+(insumoCost>0&&cashOut>0?' + ':'')+(cashOut>0?'despesas '+money(cashOut):'');
   $('fpCusTot').textContent=money(custos);
+
+  // fornecedores — quanto saiu pra cada um no mês (casa pelo texto do extrato/nota)
+  const fornTot={}; FORNECEDORES.forEach(f=>fornTot[f.id]=0);
+  cashOf(key).forEach(m=>{ if(!isPaid(m)||m.type!=='out') return; const f=fornOf(m.note)||fornOf(m.employee); if(f) fornTot[f.id]+=m.amount||0; });
+  $('fpForn').innerHTML=FORNECEDORES.map(f=>{ const v=fornTot[f.id];
+    return '<div class="fp-card"><div class="fl">'+f.ic+' '+f.nome+'</div><div class="fv" style="font-size:20px">'+money(v)+'</div><div class="fd">'+f.produto+(v<=0?' · sem lançamento':'')+'</div></div>'; }).join('');
 
   // para onde foi o dinheiro — categorias de custo
   const catList=Object.entries(byCat);
@@ -3174,7 +3195,7 @@ function renderCashType(){
   $('empField').style.display = cashDraft.type==='out' ? '' : 'none';
   $('empNames').innerHTML = knownEmployees().map(n=>'<option value="'+n.replace(/"/g,'&quot;')+'">').join('');
 }
-function knownEmployees(){ const s=new Set(); db.cashflow.forEach(m=>{ const n=(m.employee||'').trim(); if(n) s.add(n); }); return [...s].sort((a,b)=>a.localeCompare(b)); }
+function knownEmployees(){ const s=new Set(); (db.settings.employees||[]).forEach(e=>{ if(e.active!==false && e.name) s.add(e.name.trim()); }); db.cashflow.forEach(m=>{ const n=(m.employee||'').trim(); if(n) s.add(n); }); return [...s].sort((a,b)=>a.localeCompare(b)); }
 function renderCashStatus(){
   const isOut=cashDraft.type==='out', pend=cashDraft.status==='pendente';
   const dLab=isOut?'Pago':'Recebido', dDesc=isOut?'Já saiu do caixa':'Já entrou no caixa';
@@ -3446,7 +3467,7 @@ function renderEquipe(){
     const tot=empTotal(e,key);
     return '<div class="emprow" data-empedit="'+e.id+'"><div class="eav">'+(ini||'?')+'</div>'
       +'<div class="einfo"><div class="en">'+e.name+'</div>'
-      +'<div class="es">'+(e.cargo||'')+' · <span class="tagc">'+(e.contrato||'')+'</span> · '+(e.escala||'')+' · <b>'+money(tot)+'</b>/mês</div></div>'
+      +'<div class="es">'+(e.cargo||'')+' · <span class="tagc">'+(e.contrato||'')+'</span>'+(e.folga?' · folga '+e.folga:(e.escala?' · '+e.escala:''))+' · <b>'+money(tot)+'</b>/mês</div></div>'
       +'<svg class="cchev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></div>';
   }).join('');
 }
@@ -3565,6 +3586,7 @@ function titleName(s){ return String(s||'').toLowerCase().replace(/\d+/g,'').spl
 function deriveEmp(name){ const s=(name||'').toUpperCase(); for(const e of knownEmployees()){ const f=e.split(/\s+/)[0]; if(f.length>=3 && s.includes(f.toUpperCase())) return e; } return titleName(name); }
 function guessBank(name, doc){
   const s=(name||'').toUpperCase();
+  const fo=fornOf(name); if(fo) return {category:fo.cat, employee:''};   // fornecedor nomeado (Sammy, Joel, Henrique) -> Insumos
   for(const e of knownEmployees()){ const f=e.split(/\s+/)[0].toUpperCase(); if(f.length>=3 && s.includes(f)) return {category:'Salário', employee:e}; }
   if(/PLUXEE|SODEXO|ALELO|TICKET|VALE ?REF|VALE ?ALIM|BENEFICI/.test(s)) return {category:'Benefício', employee:''};
   if(/ALUGUEL|IMOBILI/.test(s)) return {category:'Aluguel', employee:''};
