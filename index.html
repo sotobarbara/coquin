@@ -200,6 +200,7 @@ main{padding-top:18px}
 .dayserial-row{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:center;margin-bottom:9px;width:100%;box-sizing:border-box}
 .dayserial-row .dss{min-width:0;font-family:ui-monospace,monospace;font-size:11.5px;font-weight:800;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dayserial-row .dss .adj{font-family:"Inter",sans-serif;color:var(--gold)}
+.dayserial-row .dss .dsn{font-family:"Inter",sans-serif;font-weight:700;color:var(--ink-faint)}
 .dayserial-row select{width:100%;padding:10px 9px}
 
 /* card de conciliação */
@@ -1445,7 +1446,7 @@ main{padding-top:18px}
 const SUPABASE_URL='https://anrfipczginloozmatht.supabase.co';
 const SUPABASE_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFucmZpcGN6Z2lubG9vem1hdGh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ5ODk3NzEsImV4cCI6MjEwMDU2NTc3MX0.Je1pF13l5Lael0EZkDC6o1Qk2XJWcusmX_ElcvdPx40';
 const STORE='coquin_v2';
-const APP_VERSION='v9.6 · colaboradores e fornecedores'
+const APP_VERSION='v9.7 · vendas por maquininha'
 const DEFAULT_GOAL=1200, DEFAULT_UNIT='Imprensa', DEFAULT_PRICE=35, DEFAULT_PRICE2=30;   // 3 bolas / 2 bolas
 /* Lojas e de-para maquininha (N DE SERIE da Stone) → loja. Várias maquininhas podem ser da mesma loja.
    Valor do serialMap: 'storeId' (sempre) OU {store,from,to} / [{store,from,to}] (por período, datas ISO YYYY-MM-DD). */
@@ -2739,14 +2740,18 @@ let _daySerialDraft={};
 function daySerialsOf(date){ const set=new Set();
   const sp=stoneParsed.find(x=>x.date===date); if(sp&&sp.bySerial) Object.keys(sp.bySerial).forEach(s=>set.add(s));
   const ex=db.closings.find(c=>c.date===date); if(ex&&ex.bySerial&&typeof ex.bySerial==='object') Object.keys(ex.bySerial).forEach(s=>set.add(s));
-  set.delete('—'); return [...set].sort(); }
+  set.delete('—'); return [...set].sort((a,b)=>serialTx(b,date)-serialTx(a,date)||a.localeCompare(b)); }   // mais movimentada primeiro
+/* nº de vendas de uma maquininha no dia (pra reconhecer qual loja é qual) */
+function serialTx(ser,date){ const sp=stoneParsed.find(x=>x.date===date); let s=sp&&sp.bySerial&&sp.bySerial[ser];
+  if(!s){ const ex=db.closings.find(c=>c.date===date); s=ex&&ex.bySerial&&ex.bySerial[ser]; }
+  return s?(s.tx||0):0; }
 function renderDaySerials(date){ const field=$('daySerialsField'), host=$('daySerials'); if(!field||!host) return;
   _daySerialDraft={}; const sers=daySerialsOf(date);
   if(!sers.length || !(db.settings.stores||[]).length){ field.style.display='none'; host.innerHTML=''; return; }
   field.style.display='block';
   const opts=(sel)=>(db.settings.stores||[]).map(s=>'<option value="'+s.id+'"'+(s.id===sel?' selected':'')+'>'+s.name+'</option>').join('');
-  host.innerHTML=sers.map(ser=>{ const eff=serialStore(ser,date); _daySerialDraft[ser]=eff; const base=serialStoreBase(ser,date); const moved=eff!==base;
-    return '<div class="dayserial-row"><span class="dss">'+ser+(moved?' <span class="adj">• ajustado</span>':'')+'</span>'
+  host.innerHTML=sers.map(ser=>{ const eff=serialStore(ser,date); _daySerialDraft[ser]=eff; const base=serialStoreBase(ser,date); const moved=eff!==base; const nv=serialTx(ser,date);
+    return '<div class="dayserial-row"><span class="dss">'+ser+' <span class="dsn">('+nv+' venda'+(nv!==1?'s':'')+')</span>'+(moved?' <span class="adj">• ajustado</span>':'')+'</span>'
       +'<select class="date-input" data-dayserial="'+ser+'">'+opts(eff)+'</select></div>';
   }).join('');
   host.querySelectorAll('[data-dayserial]').forEach(sel=>sel.addEventListener('change',()=>{ _daySerialDraft[sel.getAttribute('data-dayserial')]=sel.value; }));
