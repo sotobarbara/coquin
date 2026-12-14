@@ -335,6 +335,19 @@ main{padding-top:18px}
 .fp-cat .fn{font-weight:700;font-size:13.5px;min-width:96px;flex:0 0 auto}
 .fp-cat .fbar{flex:1;height:8px;background:var(--line);border-radius:6px;overflow:hidden}.fp-cat .fbar i{display:block;height:100%;background:linear-gradient(90deg,#d9534f,#e8795f);border-radius:6px}
 .fp-cat .fvv{font-weight:800;font-size:13px;min-width:78px;text-align:right}.fp-cat .fpc{font-size:11px;color:var(--ink-faint);min-width:34px;text-align:right;font-weight:700}
+.wk-nav{display:flex;align-items:center;gap:10px;margin:2px 0 2px}
+.wk-nav button{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font-size:20px;font-weight:800;color:var(--ink);box-shadow:var(--shadow);flex:0 0 auto}
+.wk-nav .wk-mid{flex:1;text-align:center}.wk-nav .wk-t{font-weight:800;font-size:15px;letter-spacing:-.3px}.wk-nav .wk-s{color:var(--ink-faint);font-size:12.5px;font-weight:700}
+.wk-day{display:grid;grid-template-columns:42px 1fr 86px;align-items:center;gap:8px;padding:5px 2px}
+.wk-day .wd{font-weight:800;font-size:12px;color:var(--ink-faint)}.wk-day.best .wd{color:var(--green)}
+.wk-day .wb{height:10px;background:var(--line);border-radius:6px;overflow:hidden}.wk-day .wb i{display:block;height:100%;background:linear-gradient(90deg,#2E8BC0,#51b0e0);border-radius:6px}
+.wk-day .wv{font-weight:800;font-size:12.5px;text-align:right}
+.dre-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:13.5px;border-bottom:1px solid var(--line)}
+.dre-row:last-child{border-bottom:0}.dre-row.sub{padding-left:12px;color:var(--ink-faint);font-size:12.5px;font-weight:600}
+.dre-row.tot{font-weight:800;border-top:1.5px solid var(--ink);border-bottom:0;margin-top:2px;padding-top:9px}
+.dre-row.tot.res{color:var(--green)}.dre-row.tot.res.neg{color:var(--danger)}
+.dre-row .dl{font-weight:600}.dre-row.tot .dl{font-weight:800}.dre-row .dv{font-weight:700;white-space:nowrap}
+.wk-delta{font-weight:800}.wk-delta.up{color:var(--green)}.wk-delta.dn{color:var(--danger)}
 .chart-card{padding:16px 14px 12px;position:relative}
 .charttip{position:absolute;z-index:6;background:var(--green-900);color:#fff;font-size:12px;font-weight:700;padding:7px 11px;border-radius:10px;pointer-events:none;opacity:0;transition:opacity .12s;transform:translate(-50%,-100%);white-space:nowrap;box-shadow:var(--shadow-lg);left:0;top:0}
 .charttip.on{opacity:1}
@@ -789,6 +802,7 @@ main{padding-top:18px}
 </div>
 <div class="tabs" id="finTabs" style="display:none">
   <button id="tabPainel" class="sel"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Painel</button>
+  <button id="tabSemana"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Semana</button>
   <button id="tabCaixa"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Caixa</button>
 </div>
 
@@ -995,6 +1009,38 @@ main{padding-top:18px}
 
   <div class="foot"><div>Receita das vendas · custos do extrato/caixa + insumos. Toque em <b>Caixa</b> pra ver lançamento por lançamento.</div></div>
  </div><!-- /viewPainel -->
+
+ <div id="viewSemana" class="hide">
+  <div class="wk-nav"><button id="wkPrev" aria-label="Semana anterior">‹</button><div class="wk-mid"><div class="wk-t" id="wkTitle">Relatório da semana</div><div class="wk-s" id="wkRange">—</div></div><button id="wkNext" aria-label="Próxima semana">›</button></div>
+
+  <div class="fp-grid" style="margin-top:12px">
+    <div class="fp-card rec"><div class="fl">💵 Vendas da semana</div><div class="fv" id="wkRev">R$ 0</div><div class="fd" id="wkRevD">—</div></div>
+    <div class="fp-card luc" id="wkLucCard"><div class="fl">📈 Lucro da semana</div><div class="fv" id="wkLuc">R$ 0</div><div class="fd" id="wkLucD">margem —</div></div>
+    <div class="fp-card mar"><div class="fl">🍨 Gelatos</div><div class="fv" id="wkGel">0</div><div class="fd" id="wkGelD">ticket —</div></div>
+    <div class="fp-card cus"><div class="fl">🧾 Custos</div><div class="fv" id="wkCus">R$ 0</div><div class="fd" id="wkCusD">—</div></div>
+  </div>
+
+  <div class="section-title" style="margin-top:20px">Vendas por dia</div>
+  <div class="card chart-card"><div class="chart" id="wkDays"></div></div>
+
+  <div class="section-title" style="margin-top:20px">Vendas por loja</div>
+  <div class="card" style="padding:4px 0" id="wkLojas"></div>
+
+  <div class="section-title" style="margin-top:20px">📊 DRE da semana</div>
+  <div class="card" id="wkDre" style="padding:14px 16px"></div>
+
+  <div class="section-title" style="margin-top:22px">💸 Contas a pagar essa semana <span class="st-side" id="wkPagarTot"></span></div>
+  <div class="card sales" id="wkPagar"></div>
+
+  <div class="section-title" style="margin-top:22px">🔔 Alertas da semana</div>
+  <div class="fp-alerts" id="wkAlerts"></div>
+
+  <button type="button" class="share" id="wkShare" style="margin-top:18px">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+    Compartilhar relatório da semana
+  </button>
+  <div class="foot"><div>Toda segunda esse relatório chega no seu e-mail automático (em configuração). Aqui você vê a qualquer momento.</div></div>
+ </div><!-- /viewSemana -->
 
  <div id="viewCaixa" class="hide">
 
@@ -1446,7 +1492,7 @@ main{padding-top:18px}
 const SUPABASE_URL='https://anrfipczginloozmatht.supabase.co';
 const SUPABASE_ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFucmZpcGN6Z2lubG9vem1hdGh0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ5ODk3NzEsImV4cCI6MjEwMDU2NTc3MX0.Je1pF13l5Lael0EZkDC6o1Qk2XJWcusmX_ElcvdPx40';
 const STORE='coquin_v2';
-const APP_VERSION='v9.7 · vendas por maquininha'
+const APP_VERSION='v9.8 · relatorio semanal + DRE'
 const DEFAULT_GOAL=1200, DEFAULT_UNIT='Imprensa', DEFAULT_PRICE=35, DEFAULT_PRICE2=30;   // 3 bolas / 2 bolas
 /* Lojas e de-para maquininha (N DE SERIE da Stone) → loja. Várias maquininhas podem ser da mesma loja.
    Valor do serialMap: 'storeId' (sempre) OU {store,from,to} / [{store,from,to}] (por período, datas ISO YYYY-MM-DD). */
@@ -2327,6 +2373,97 @@ function cashRow(m,opts){ opts=opts||{}; const isIn=m.type==='in'; const [Y,M,D]
     +payBtn+'<button class="del" data-cashedit="'+m.id+'" aria-label="Editar">'+penIcon+'</button></div>';
 }
 const CAT_ICON={'Aluguel':'🏠','Salário':'👥','Adiantamento':'👥','Benefício':'🎟️','Vale':'🎟️','Comissão':'👥','Insumos':'🥥','Insumos (CMV)':'🥥','Insumos (pago)':'🥥','Fornecedor':'📦','Gás / Energia':'⚡','Embalagem':'🥤','Marketing':'📣','Manutenção':'🔧','Impostos':'🧾','Pessoal':'👤','Outros':'•'};
+/* ---------- relatório semanal + DRE ---------- */
+let semanaOffset=0;   // 0 = última semana fechada (seg–dom); +1 = semana atual; <0 = semanas anteriores
+function isoAddDays(iso,n){ const [Y,M,D]=iso.split('-').map(Number); const dt=new Date(Y,M-1,D); dt.setDate(dt.getDate()+n); return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0'); }
+function weekRange(off){ const t=todayISO(); const [Y,M,D]=t.split('-').map(Number); const dow=new Date(Y,M-1,D).getDay(); const back=(dow===0?6:dow-1);
+  const thisMon=isoAddDays(t,-back); const from=isoAddDays(thisMon,(off-1)*7); return {from, to:isoAddDays(from,6)}; }
+function dmShort(iso){ const p=iso.split('-'); return p[2]+'/'+p[1]; }
+function closingsRange(from,to){ return db.closings.filter(c=>c.date>=from&&c.date<=to); }
+function cashRange(from,to){ return db.cashflow.filter(m=>m.date>=from&&m.date<=to); }
+/* agrega finanças de um conjunto de fechamentos + movimentações (reaproveitado pelo mês e pela semana) */
+function financeRange(cl, cf){
+  let rev=0,gel=0,taxa=0; cl.forEach(c=>{ rev+=c.revenue||0; gel+=c.gelatos||0; taxa+=c.taxa||0; });
+  let cashIn=0,cashOut=0,insumoCash=0,folha=0; const byCat={},cnt={};
+  cf.forEach(m=>{ if(!isPaid(m)) return; if(m.type==='in'){ cashIn+=m.amount||0; return; }
+    if(m.category==='Insumos'){ insumoCash+=m.amount||0; return; }
+    cashOut+=m.amount||0; byCat[m.category]=(byCat[m.category]||0)+(m.amount||0); cnt[m.category]=(cnt[m.category]||0)+1;
+    if(PAYROLL_CATS.includes(m.category)) folha+=m.amount||0; });
+  const mk=((cl[0]&&cl[0].date)||todayISO()).slice(0,7);
+  const cocoC=avgUnitCost(stockOf(mk,'deposito'),'deposito'), sorvC=avgUnitCost(stockOf(mk,'sorvete'),'sorvete');
+  const cogsEst=gel*(cocoC/PRODUCTS.deposito.yield + sorvC/PRODUCTS.sorvete.yield);
+  const useReal=insumoCash>0, insumoCost=useReal?insumoCash:cogsEst;
+  const recLiq=rev+cashIn-taxa, custos=insumoCost+cashOut, lucro=recLiq-custos, margem=rev>0?lucro/rev*100:0;
+  const fornTot={}; FORNECEDORES.forEach(f=>fornTot[f.id]=0); cf.forEach(m=>{ if(!isPaid(m)||m.type!=='out') return; const f=fornOf(m.note)||fornOf(m.employee); if(f) fornTot[f.id]+=m.amount||0; });
+  return {rev,gel,taxa,cashIn,cashOut,insumoCash,cogsEst,insumoCost,useReal,recLiq,custos,lucro,margem,byCat,cnt,folha,fornTot};
+}
+function pctDelta(now, prev){ if(!(prev>0)) return null; return Math.round((now/prev-1)*100); }
+function deltaChip(d){ if(d===null) return ''; const up=d>=0; return ' <span class="wk-delta '+(up?'up':'dn')+'">'+(up?'▲ ':'▼ ')+Math.abs(d)+'%</span>'; }
+let _wkText='';   // texto do relatório p/ compartilhar
+function renderSemana(){
+  const {from,to}=weekRange(semanaOffset); const cl=closingsRange(from,to), cf=cashRange(from,to);
+  const F=financeRange(cl,cf);
+  const prevR=weekRange(semanaOffset-1), Fp=financeRange(closingsRange(prevR.from,prevR.to), cashRange(prevR.from,prevR.to));
+  const atual=(semanaOffset===1);
+  $('wkTitle').textContent = atual?'Semana atual (em andamento)':'Relatório da semana';
+  $('wkRange').textContent = dmShort(from)+' a '+dmShort(to);
+  $('wkNext').style.visibility = semanaOffset>=1?'hidden':'visible';
+  // KPIs
+  const dRev=pctDelta(F.rev,Fp.rev);
+  $('wkRev').textContent=money(F.rev); $('wkRevD').innerHTML=(dRev===null?'vs semana anterior —':'vs '+money(Fp.rev)+deltaChip(dRev));
+  $('wkLuc').textContent=money(F.lucro); $('wkLucCard').classList.toggle('neg',F.lucro<0); $('wkLucD').textContent='margem '+Math.round(F.margem)+'%';
+  $('wkGel').textContent=NUM.format(Math.round(F.gel)); $('wkGelD').textContent='ticket '+(F.gel>0?money(F.rev/F.gel):'—');
+  $('wkCus').textContent=money(F.custos); $('wkCusD').textContent=(F.insumoCost>0?'insumos '+money(F.insumoCost):'')+(F.insumoCost>0&&F.cashOut>0?' + ':'')+(F.cashOut>0?'despesas '+money(F.cashOut):'');
+  // vendas por dia (seg–dom)
+  const WDN=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']; const days=[]; let maxD=1, bestI=-1;
+  for(let i=0;i<7;i++){ const dt=isoAddDays(from,i); const c=db.closings.find(x=>x.date===dt); const v=c?(c.revenue||0):0; const g=c?(c.gelatos||0):0; const [Y,M,D]=dt.split('-').map(Number); days.push({iso:dt,wd:WDN[new Date(Y,M-1,D).getDay()],v,g}); if(v>maxD)maxD=v; }
+  days.forEach((d,i)=>{ if(d.v>0 && (bestI<0||d.v>days[bestI].v)) bestI=i; });
+  $('wkDays').innerHTML=days.map((d,i)=>'<div class="wk-day'+(i===bestI?' best':'')+'"><span class="wd">'+d.wd+'</span><span class="wb"><i style="width:'+Math.round(d.v/maxD*100)+'%"></i></span><span class="wv">'+(d.v>0?money(d.v):'—')+'</span></div>').join('');
+  // vendas por loja
+  const {by}=storeAggregate(cl); const lojas=(db.settings.stores||[]).map(s=>({name:s.name, g:by[s.id]||blankStoreAgg()})).map(x=>({name:x.name,gel:storeGel(x.g),rev:x.g.rev||0})).filter(x=>x.gel>0||x.rev>0).sort((a,b)=>b.rev-a.rev);
+  const maxL=Math.max(1,...lojas.map(l=>l.rev));
+  $('wkLojas').innerHTML = lojas.length? lojas.map(l=>'<div class="fp-cat"><span class="fn">🏪 '+l.name+'</span><span class="fbar"><i style="width:'+Math.round(l.rev/maxL*100)+'%"></i></span><span class="fvv">'+money(l.rev)+'</span><span class="fpc">'+NUM.format(l.gel)+'</span></div>').join('')
+    : '<div class="empty" style="padding:20px 16px"><p>Sem vendas lançadas nesta semana.</p></div>';
+  // DRE da semana
+  const lucroBruto=F.recLiq-F.insumoCost;
+  const despRows=Object.entries(F.byCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>'<div class="dre-row sub"><span class="dl">'+(CAT_ICON[c]||'•')+' '+c+'</span><span class="dv">−'+money(v)+'</span></div>').join('');
+  $('wkDre').innerHTML=
+     '<div class="dre-row"><span class="dl">Receita bruta (vendas)</span><span class="dv">'+money(F.rev)+'</span></div>'
+    +(F.cashIn>0?'<div class="dre-row"><span class="dl">(+) Outras entradas</span><span class="dv">+'+money(F.cashIn)+'</span></div>':'')
+    +'<div class="dre-row"><span class="dl">(−) Taxas da maquininha</span><span class="dv">−'+money(F.taxa)+'</span></div>'
+    +'<div class="dre-row tot"><span class="dl">= Receita líquida</span><span class="dv">'+money(F.recLiq)+'</span></div>'
+    +'<div class="dre-row"><span class="dl">(−) CMV · insumos'+(F.useReal?'':' <small style="opacity:.6">estimado</small>')+'</span><span class="dv">−'+money(F.insumoCost)+'</span></div>'
+    +'<div class="dre-row tot"><span class="dl">= Lucro bruto</span><span class="dv">'+money(lucroBruto)+'</span></div>'
+    +'<div class="dre-row"><span class="dl">(−) Despesas operacionais</span><span class="dv">−'+money(F.cashOut)+'</span></div>'
+    +despRows
+    +'<div class="dre-row tot res'+(F.lucro<0?' neg':'')+'"><span class="dl">= Resultado'+(atual?' (parcial)':'')+'</span><span class="dv">'+money(F.lucro)+' · '+Math.round(F.margem)+'%</span></div>';
+  // contas a pagar essa semana (olhando pra frente a partir de hoje) + atrasadas
+  const hoje=todayISO(), lim=isoAddDays(hoje,7);
+  const pend=db.cashflow.filter(m=>m.type==='out'&&m.status==='pendente'&&m.due);
+  const pagar=pend.filter(m=>m.due<=lim).sort((a,b)=>(a.due||'').localeCompare(b.due||''));
+  const totPagar=pagar.reduce((s,m)=>s+(m.amount||0),0);
+  $('wkPagarTot').textContent=pagar.length?money(totPagar):'';
+  $('wkPagar').innerHTML = pagar.length? pagar.map(m=>cashRow(m,{due:true})).join('') : '<div class="empty" style="padding:18px 16px"><p>Nenhuma conta a vencer nos próximos 7 dias. 👍</p></div>';
+  // alertas da semana
+  const al=[];
+  if(dRev!==null){ al.push(dRev>=0?{cls:'good',ic:'📈',t:'Vendas subiram '+dRev+'% vs semana anterior',s:money(F.rev)+' contra '+money(Fp.rev)}:{cls:'warn',ic:'📉',t:'Vendas caíram '+Math.abs(dRev)+'% vs semana anterior',s:money(F.rev)+' contra '+money(Fp.rev)}); }
+  if(bestI>=0){ const bd=days[bestI], wd=days.filter(d=>d.v>0); let worst=null; wd.forEach(d=>{ if(!worst||d.v<worst.v) worst=d; });
+    al.push({cls:'',ic:'🔥',t:bd.wd+' foi o dia mais forte',s:money(bd.v)+(worst&&worst!==bd?' · '+worst.wd+' o mais fraco ('+money(worst.v)+')':'')}); }
+  const cats=Object.entries(F.byCat).sort((a,b)=>b[1]-a[1]); if(cats.length){ const [bc,bv]=cats[0]; al.push({cls:'warn',ic:CAT_ICON[bc]||'📊',t:bc+' foi o maior gasto',s:money(bv)+' na semana'}); }
+  const over=pend.filter(m=>daysUntil(m.due)<0); if(over.length) al.push({cls:'bad',ic:'🔴',t:over.length+' conta'+(over.length>1?'s':'')+' atrasada'+(over.length>1?'s':''),s:money(over.reduce((s,m)=>s+(m.amount||0),0))+' vencido'});
+  if(pagar.length) al.push({cls:'warn',ic:'💸',t:pagar.length+' conta'+(pagar.length>1?'s':'')+' a pagar essa semana',s:money(totPagar)+' até '+dmShort(lim)});
+  al.push(F.lucro>=0?{cls:'good',ic:'✅',t:'Semana no azul',s:'Lucro de '+money(F.lucro)+' · margem '+Math.round(F.margem)+'%'}:{cls:'bad',ic:'⚠️',t:'Semana no vermelho',s:'Resultado de '+money(F.lucro)});
+  $('wkAlerts').innerHTML=al.map(a=>'<div class="fp-al '+a.cls+'"><span class="ai">'+a.ic+'</span><div><div class="at">'+a.t+'</div><div class="as">'+a.s+'</div></div></div>').join('');
+  // texto p/ compartilhar
+  _wkText='📊 Coquin · Relatório da semana ('+dmShort(from)+' a '+dmShort(to)+')\n\n'
+    +'💵 Vendas: '+money(F.rev)+(dRev!==null?' ('+(dRev>=0?'+':'')+dRev+'% vs semana anterior)':'')+'\n'
+    +'🍨 Gelatos: '+NUM.format(Math.round(F.gel))+' · ticket '+(F.gel>0?money(F.rev/F.gel):'—')+'\n'
+    +'🧾 Custos: '+money(F.custos)+'\n'
+    +'📈 Lucro: '+money(F.lucro)+' · margem '+Math.round(F.margem)+'%\n'
+    +(lojas.length?'\n🏪 Por loja:\n'+lojas.map(l=>'• '+l.name+': '+money(l.rev)+' ('+NUM.format(l.gel)+' gelatos)').join('\n')+'\n':'')
+    +(pagar.length?'\n💸 A pagar essa semana ('+money(totPagar)+'):\n'+pagar.map(m=>'• '+(m.due?dmShort(m.due)+' ':'')+(m.category||'')+(m.employee?' '+m.employee:'')+': '+money(m.amount)).join('\n')+'\n':'')
+    +'\n'+al.slice(0,4).map(a=>a.ic+' '+a.t).join('\n');
+}
 function renderPainel(){
   const key=viewMonth;
   $('fpMonth').textContent='Coquin · '+monthName(key);
@@ -2550,6 +2687,7 @@ function render(){
   renderEstoque();
   renderCaixa();
   renderPainel();
+  renderSemana();
   renderSquads();
   renderEquipe();
   renderDados();
@@ -2583,11 +2721,11 @@ let currentView='vendas';
 function updateFabLabel(){ document.getElementById('fabLabel').textContent=(currentView==='estoque')?('Registrar '+prodInfo(stockProduct).name.toLowerCase()):(currentView==='caixa'?'Nova movimentação':(currentView==='equipe'?'Novo pagamento':'Fechar o dia')); }
 function switchView(v){
   currentView=v;
-  [['Vendas','vendas'],['Estoque','estoque'],['Painel','painel'],['Caixa','caixa'],['Squads','squads'],['Equipe','equipe'],['Dados','dados'],['Coq','coq']].forEach(([n,k])=>{
+  [['Vendas','vendas'],['Estoque','estoque'],['Painel','painel'],['Semana','semana'],['Caixa','caixa'],['Squads','squads'],['Equipe','equipe'],['Dados','dados'],['Coq','coq']].forEach(([n,k])=>{
     const view=document.getElementById('view'+n); if(view) view.classList.toggle('hide', v!==k);
     const tab=document.getElementById('tab'+n); if(tab) tab.classList.toggle('sel', v===k);
   });
-  const hub = (v==='coq')?'coq':((v==='caixa'||v==='painel')?'financeiro':((v==='equipe'||v==='squads')?'pessoal':'operacoes'));
+  const hub = (v==='coq')?'coq':((v==='caixa'||v==='painel'||v==='semana')?'financeiro':((v==='equipe'||v==='squads')?'pessoal':'operacoes'));
   if(hub==='operacoes') lastOpView=v;
   if(hub==='pessoal') lastPessoalView=v;
   if(hub==='financeiro') lastFinView=v;
@@ -2598,7 +2736,7 @@ function switchView(v){
   document.getElementById('tabFolha').classList.toggle('sel', v==='equipe');
   document.querySelectorAll('#sideNav .side-item').forEach(it=>it.classList.toggle('sel', it.dataset.hub===hub));
   if(v==='coq') coqInit();
-  document.getElementById('fab').style.display = (v==='dados'||v==='squads'||v==='coq'||v==='painel')?'none':'flex';
+  document.getElementById('fab').style.display = (v==='dados'||v==='squads'||v==='coq'||v==='painel'||v==='semana')?'none':'flex';
   const cf=document.getElementById('coqFab'); if(cf) cf.style.display = (v==='coq')?'none':'block';
   updateFabLabel();
   window.scrollTo(0,0);
@@ -2619,7 +2757,14 @@ document.getElementById('tabDados').addEventListener('click',()=>switchView('dad
 document.getElementById('tabSquads').addEventListener('click',()=>switchView('squads'));
 document.getElementById('tabFolha').addEventListener('click',()=>switchView('equipe'));
 document.getElementById('tabPainel').addEventListener('click',()=>switchView('painel'));
+document.getElementById('tabSemana').addEventListener('click',()=>switchView('semana'));
 document.getElementById('tabCaixa').addEventListener('click',()=>switchView('caixa'));
+document.getElementById('wkPrev').addEventListener('click',()=>{ semanaOffset--; renderSemana(); });
+document.getElementById('wkNext').addEventListener('click',()=>{ if(semanaOffset<1){ semanaOffset++; renderSemana(); } });
+document.getElementById('wkShare').addEventListener('click', async ()=>{
+  try{ if(navigator.share){ await navigator.share({title:'Relatório da semana · Coquin', text:_wkText}); }
+    else { await navigator.clipboard.writeText(_wkText); toast('Relatório copiado 📋'); } }catch(e){}
+});
 
 /* ================= Coq — assistente local (lê os dados e responde) ================= */
 const COQ_SVG='<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="48" fill="#39A935"/><circle cx="50" cy="50" r="47" fill="none" stroke="#2C8A26" stroke-width="2"/><ellipse cx="50" cy="53" rx="33" ry="40" fill="#F6FBF3"/><ellipse cx="29" cy="64" rx="6.5" ry="4.5" fill="#F6A6A0"/><ellipse cx="71" cy="64" rx="6.5" ry="4.5" fill="#F6A6A0"/><path d="M14 43 h8 M86 43 h-8" stroke="#15181C" stroke-width="3.2" stroke-linecap="round"/><rect x="19" y="37" width="27" height="19" rx="9.5" fill="#15181C"/><rect x="54" y="37" width="27" height="19" rx="9.5" fill="#15181C"/><path d="M45.5 43 h9" stroke="#15181C" stroke-width="4" stroke-linecap="round"/><rect x="23" y="40" width="9" height="3.6" rx="1.8" fill="#474d56"/><rect x="58" y="40" width="9" height="3.6" rx="1.8" fill="#474d56"/><path d="M37 61 Q50 66 63 61 Q61 77 50 77 Q39 77 37 61 Z" fill="#7E2030"/><path d="M40 62.6 Q50 66 60 62.6 L59 66 Q50 68.6 41 66 Z" fill="#fff"/><ellipse cx="50" cy="72.5" rx="7" ry="4" fill="#E8637A"/></svg>';
